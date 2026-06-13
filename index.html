@@ -6,18 +6,15 @@
   <meta name="theme-color" content="#1565c0" />
   <title>DokuScan – Dokumentenscanner</title>
 
-  <!-- jsPDF -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 
   <script>
-    // Zustandsvariablen – müssen VOR opencv.js existieren
-    var cvScriptLoaded  = false;  // <script>-Tag geladen (JS geparst)
-    var cvWindowExists  = false;  // window.cv Objekt vorhanden
-    var cvRuntimeReady  = false;  // WASM-Runtime vollständig initialisiert
-    var cvFailed        = false;  // Ladefehler
+    // Muss VOR opencv.js deklariert sein
+    var cvScriptLoaded  = false;
+    var cvWindowExists  = false;
+    var cvRuntimeReady  = false;
+    var cvFailed        = false;
 
-    // Emscripten ruft Module.onRuntimeInitialized auf,
-    // wenn das WASM-Modul fertig ist – das ist der einzig verlässliche Zeitpunkt.
     var Module = {
       onRuntimeInitialized: function () {
         cvWindowExists = (typeof cv !== 'undefined');
@@ -26,8 +23,6 @@
       }
     };
   </script>
-
-  <!-- opencv.js lokal aus /libs/ – kein CDN, kein Netzwerkproblem -->
   <script async src="./libs/opencv.js"
           onload="onOpenCvScriptLoaded()"
           onerror="onOpenCvScriptError()"></script>
@@ -39,12 +34,10 @@
       --blue: #1565c0;
       --blue-light: #e3f2fd;
       --green: #2e7d32;
-      --green-light: #e8f5e9;
       --red: #c62828;
       --red-light: #ffebee;
       --gray: #546e7a;
       --bg: #eceff1;
-      --card: #fff;
       --radius: 14px;
     }
 
@@ -59,223 +52,169 @@
       padding: 1rem 1rem 2.5rem;
     }
 
-    header {
-      width: 100%;
-      max-width: 520px;
-      text-align: center;
-      margin-bottom: 1.25rem;
-    }
+    header { width: 100%; max-width: 520px; text-align: center; margin-bottom: 1rem; }
     header h1 { font-size: 1.4rem; font-weight: 800; color: var(--blue); }
-    header p  { font-size: 0.82rem; color: var(--gray); margin-top: 3px; }
+    header p  { font-size: 0.82rem; color: var(--gray); margin-top: 2px; }
+    .version  { font-size: 0.7rem; color: #b0bec5; margin-top: 2px; }
 
     /* ── Stepper ── */
-    .stepper {
-      display: flex;
-      width: 100%;
-      max-width: 520px;
-      margin-bottom: 1.25rem;
-      gap: 0;
-    }
-    .step {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 4px;
-      position: relative;
-    }
+    .stepper { display: flex; width: 100%; max-width: 520px; margin-bottom: 1rem; }
+    .step { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; position: relative; }
     .step:not(:last-child)::after {
-      content: '';
-      position: absolute;
-      top: 14px;
-      left: 50%;
-      width: 100%;
-      height: 2px;
+      content: ''; position: absolute; top: 13px; left: 50%; width: 100%; height: 2px;
       background: #cfd8dc;
     }
-    .step.active::after, .step.done::after { background: var(--blue); }
+    .step.done::after, .step.active::after { background: var(--blue); }
     .step-dot {
-      width: 28px; height: 28px;
-      border-radius: 50%;
-      background: #cfd8dc;
-      color: #fff;
-      font-size: 0.72rem;
-      font-weight: 700;
+      width: 26px; height: 26px; border-radius: 50%; background: #cfd8dc;
+      color: #fff; font-size: 0.7rem; font-weight: 700;
       display: flex; align-items: center; justify-content: center;
-      position: relative; z-index: 1;
-      transition: background 0.25s;
+      position: relative; z-index: 1; transition: background .2s;
     }
     .step.active .step-dot { background: var(--blue); }
     .step.done   .step-dot { background: var(--green); }
-    .step-label { font-size: 0.65rem; color: var(--gray); text-align: center; line-height: 1.2; }
+    .step-label { font-size: 0.62rem; color: var(--gray); text-align: center; }
     .step.active .step-label { color: var(--blue); font-weight: 700; }
 
     /* ── Card ── */
     .card {
-      background: var(--card);
-      border-radius: var(--radius);
-      box-shadow: 0 2px 16px rgba(0,0,0,0.09);
-      padding: 1.5rem;
-      width: 100%;
-      max-width: 520px;
-      display: flex;
-      flex-direction: column;
-      gap: 1.1rem;
+      background: #fff; border-radius: var(--radius);
+      box-shadow: 0 2px 16px rgba(0,0,0,.09);
+      padding: 1.25rem; width: 100%; max-width: 520px;
+      display: flex; flex-direction: column; gap: 1rem;
     }
+
+    /* ── Camera view ── */
+    #camera-container {
+      position: relative;
+      width: 100%;
+      background: #000;
+      border-radius: 10px;
+      overflow: hidden;
+      /* A4 aspect ratio for the camera box */
+      aspect-ratio: 3 / 4;
+      display: flex; align-items: center; justify-content: center;
+    }
+
+    #video {
+      position: absolute; inset: 0;
+      width: 100%; height: 100%;
+      object-fit: cover;
+    }
+
+    #overlay-canvas {
+      position: absolute; inset: 0;
+      width: 100%; height: 100%;
+      pointer-events: none;
+    }
+
+    #camera-hint {
+      position: absolute;
+      bottom: 16px; left: 50%; transform: translateX(-50%);
+      background: rgba(0,0,0,.55); color: #fff;
+      font-size: 0.8rem; padding: 5px 14px; border-radius: 20px;
+      white-space: nowrap; pointer-events: none;
+    }
+
+    #btn-snap {
+      position: absolute;
+      bottom: 52px; left: 50%; transform: translateX(-50%);
+      background: #fff; color: #1a1a2e;
+      border: none; border-radius: 50%;
+      width: 62px; height: 62px; font-size: 1.6rem;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 2px 12px rgba(0,0,0,.4);
+      cursor: pointer;
+    }
+    #btn-snap:active { transform: translateX(-50%) scale(0.93); }
+
+    /* Placeholder when no camera */
+    .cam-placeholder {
+      display: flex; flex-direction: column; align-items: center;
+      justify-content: center; gap: .6rem; padding: 2rem;
+      color: #90a4ae; text-align: center;
+    }
+    .cam-placeholder svg { width: 48px; height: 48px; opacity: .5; }
+    .cam-placeholder p { font-size: .85rem; }
 
     /* ── Canvas / Preview ── */
     .canvas-wrap {
-      width: 100%;
-      background: #263238;
-      border-radius: 10px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      overflow: hidden;
-      min-height: 180px;
-      position: relative;
+      width: 100%; background: #263238; border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      overflow: hidden; min-height: 140px;
     }
-    .canvas-wrap canvas, .canvas-wrap img {
-      max-width: 100%;
-      max-height: 65vh;
-      display: block;
-    }
-    #overlay-canvas {
-      position: absolute;
-      top: 0; left: 0;
-      pointer-events: none;
-    }
-    .placeholder {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 0.6rem;
-      padding: 3rem 1rem;
-      color: #90a4ae;
-    }
-    .placeholder svg { width: 56px; height: 56px; opacity: 0.6; }
-    .placeholder p { font-size: 0.9rem; }
+    .canvas-wrap canvas { max-width: 100%; max-height: 60vh; display: block; }
 
     /* ── Buttons ── */
     .btn {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 0.5rem;
-      width: 100%;
-      padding: 0.88rem 1rem;
-      border: none;
-      border-radius: 10px;
-      font-size: 1rem;
-      font-weight: 700;
-      cursor: pointer;
-      transition: opacity 0.15s, transform 0.1s;
-      letter-spacing: 0.01em;
+      display: flex; align-items: center; justify-content: center;
+      gap: .5rem; width: 100%; padding: .85rem 1rem;
+      border: none; border-radius: 10px; font-size: 1rem; font-weight: 700;
+      cursor: pointer; transition: opacity .15s, transform .1s;
     }
-    .btn:active:not(:disabled) { transform: scale(0.97); }
-    .btn:disabled { opacity: 0.38; cursor: not-allowed; }
-    .btn-primary   { background: var(--blue);  color: #fff; }
-    .btn-success   { background: var(--green); color: #fff; }
+    .btn:active:not(:disabled) { transform: scale(.97); }
+    .btn:disabled { opacity: .38; cursor: not-allowed; }
+    .btn-primary   { background: var(--blue);    color: #fff; }
+    .btn-success   { background: var(--green);   color: #fff; }
     .btn-danger    { background: var(--red-light); color: var(--red); }
     .btn-secondary { background: var(--blue-light); color: var(--blue); }
     .btn-outline   { background: transparent; color: var(--gray); border: 1.5px solid #cfd8dc; }
-
-    .btn-row { display: flex; gap: 0.75rem; }
+    .btn-row { display: flex; gap: .75rem; }
     .btn-row .btn { flex: 1; }
 
     /* ── Input ── */
-    label { font-size: 0.83rem; font-weight: 700; color: #444; display: block; margin-bottom: 4px; }
+    label { font-size: .83rem; font-weight: 700; color: #444; display: block; margin-bottom: 4px; }
     input[type="email"], input[type="text"] {
-      width: 100%;
-      padding: 0.78rem 1rem;
-      border: 1.5px solid #cfd8dc;
-      border-radius: 10px;
-      font-size: 1rem;
-      outline: none;
-      transition: border-color 0.2s;
+      width: 100%; padding: .78rem 1rem;
+      border: 1.5px solid #cfd8dc; border-radius: 10px;
+      font-size: 1rem; outline: none; transition: border-color .2s;
     }
     input:focus { border-color: var(--blue); }
 
-    /* ── Status / info ── */
+    /* ── Info boxes ── */
     .info-box {
-      background: var(--blue-light);
-      border-radius: 8px;
-      padding: 0.75rem 1rem;
-      font-size: 0.83rem;
-      color: #0d47a1;
-      display: flex;
-      align-items: flex-start;
-      gap: 0.5rem;
+      background: var(--blue-light); border-radius: 8px;
+      padding: .65rem 1rem; font-size: .82rem; color: #0d47a1;
+      display: flex; align-items: flex-start; gap: .5rem; line-height: 1.4;
     }
-    .info-box.success { background: var(--green-light); color: #1b5e20; }
-    .info-box.error   { background: var(--red-light);   color: var(--red); }
+    .info-box.success { background: #e8f5e9; color: #1b5e20; }
     .info-box.warn    { background: #fff8e1; color: #e65100; }
+    .info-box.error   { background: var(--red-light); color: var(--red); }
 
-    #status-bar {
-      font-size: 0.85rem;
-      text-align: center;
-      color: var(--gray);
-      min-height: 1.2em;
-    }
-
-    /* ── Lock badge ── */
-    .lock-strip {
-      background: #37474f;
-      color: #eceff1;
-      border-radius: 8px;
-      padding: 0.6rem 1rem;
-      font-size: 0.8rem;
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-
-    /* ── Hash display ── */
-    .hash-box {
-      background: #f5f5f5;
-      border-radius: 6px;
-      padding: 0.5rem 0.75rem;
-      font-family: monospace;
-      font-size: 0.68rem;
-      color: #546e7a;
-      word-break: break-all;
-    }
-
-    /* ── Loading spinner ── */
+    /* ── Spinner ── */
     .spinner {
-      width: 40px; height: 40px;
-      border: 4px solid #e3f2fd;
-      border-top-color: var(--blue);
-      border-radius: 50%;
-      animation: spin 0.8s linear infinite;
-      margin: 1rem auto;
+      width: 18px; height: 18px; flex-shrink: 0;
+      border: 3px solid #e3f2fd; border-top-color: var(--blue);
+      border-radius: 50%; animation: spin .8s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
 
-    footer {
-      margin-top: 1.5rem;
-      font-size: 0.72rem;
-      color: #b0bec5;
-      text-align: center;
+    /* ── Progress bar ── */
+    .progress-wrap {
+      background: #e3f2fd; border-radius: 4px; height: 6px; overflow: hidden;
+    }
+    .progress-bar {
+      height: 100%; background: var(--blue);
+      border-radius: 4px; transition: width .3s;
+      width: 0%;
     }
 
-    /* Screens */
-    .screen { display: none; }
-    .screen.active { display: contents; }
+    /* ── Lock strip ── */
+    .lock-strip {
+      background: #37474f; color: #eceff1; border-radius: 8px;
+      padding: .6rem 1rem; font-size: .8rem;
+      display: flex; align-items: center; gap: .5rem;
+    }
+    .hash-box {
+      background: #f5f5f5; border-radius: 6px; padding: .5rem .75rem;
+      font-family: monospace; font-size: .67rem; color: #546e7a; word-break: break-all;
+    }
 
-    /* hidden inputs */
-    #file-cam, #file-gallery { display: none; }
-
-    /* ── Debug Panel ── */
+    /* ── Debug panel ── */
     #debug-panel {
-      display: none;
-      background: #1a1a2e;
-      color: #a5d6a7;
-      border-radius: 8px;
-      padding: 0.75rem 1rem;
-      font-family: monospace;
-      font-size: 0.75rem;
-      line-height: 1.8;
+      display: none; background: #1a1a2e; color: #a5d6a7;
+      border-radius: 8px; padding: .75rem 1rem;
+      font-family: monospace; font-size: .73rem; line-height: 1.9;
     }
     #debug-panel.visible { display: block; }
     #debug-panel .d-label { color: #90a4ae; }
@@ -283,15 +222,16 @@
     #debug-panel .d-err   { color: #ef9a9a; }
     #debug-panel .d-warn  { color: #ffe082; }
     #debug-toggle {
-      font-size: 0.72rem;
-      color: var(--gray);
-      background: none;
-      border: none;
-      cursor: pointer;
-      text-decoration: underline;
-      padding: 0;
+      font-size: .72rem; color: var(--gray); background: none;
+      border: none; cursor: pointer; text-decoration: underline; padding: 0;
       align-self: flex-end;
     }
+
+    #status-bar { font-size: .84rem; text-align: center; color: var(--gray); min-height: 1.2em; }
+
+    .screen { display: none; }
+    .screen.active { display: contents; }
+    #file-gallery { display: none; }
   </style>
 </head>
 <body>
@@ -299,12 +239,11 @@
 <header>
   <h1>📄 DokuScan</h1>
   <p>Dokument fotografieren · Automatisch erkennen · Als PDF senden</p>
-  <p style="font-size:0.7rem;color:#b0bec5;margin-top:2px;">v1.4.0</p>
+  <p class="version">v1.5.0</p>
 </header>
 
-<!-- Stepper -->
-<div class="stepper" id="stepper">
-  <div class="step active" id="s1"><div class="step-dot">1</div><div class="step-label">Foto</div></div>
+<div class="stepper">
+  <div class="step active" id="s1"><div class="step-dot">1</div><div class="step-label">Kamera</div></div>
   <div class="step"        id="s2"><div class="step-dot">2</div><div class="step-label">Erkennung</div></div>
   <div class="step"        id="s3"><div class="step-dot">3</div><div class="step-label">Vorschau</div></div>
   <div class="step"        id="s4"><div class="step-dot">4</div><div class="step-label">PDF</div></div>
@@ -313,43 +252,53 @@
 
 <div class="card">
 
-  <!-- ══ SCREEN 1: Capture ══ -->
+  <!-- ══ SCREEN 1: Kamera ══ -->
   <div class="screen active" id="screen-capture">
-    <div class="canvas-wrap">
-      <div class="placeholder">
+
+    <!-- Ladeindikator OpenCV -->
+    <div id="cv-loading" class="info-box" style="display:none">
+      <div class="spinner"></div>
+      <span>Scan-Erkennung wird geladen …</span>
+    </div>
+    <div id="cv-ready-badge" class="info-box success" style="display:none">
+      ✅ Scan-Erkennung bereit
+    </div>
+
+    <!-- Kamera-Box mit A4-Overlay -->
+    <div id="camera-container">
+      <div class="cam-placeholder" id="cam-placeholder">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
              stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
           <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
           <circle cx="12" cy="13" r="4"/>
         </svg>
-        <p>Foto aufnehmen oder aus Galerie wählen</p>
+        <p>Kamera starten</p>
       </div>
+      <video id="video" autoplay playsinline muted style="display:none"></video>
+      <canvas id="overlay-canvas" style="display:none"></canvas>
+      <div id="camera-hint" style="display:none">Dokument in den Rahmen legen</div>
+      <button id="btn-snap" style="display:none" title="Foto aufnehmen">📸</button>
     </div>
 
-    <div id="cv-loading" class="info-box" style="display:none">
-      <div class="spinner" style="width:18px;height:18px;margin:0;flex-shrink:0;border-width:3px"></div>
-      <span>Scan-Erkennung wird geladen …</span>
-    </div>
-    <div id="cv-ready-badge" class="info-box success" style="display:none">
-      ✅ Scan-Erkennung bereit – Dokument wird automatisch erkannt.
-    </div>
-
-    <button class="btn btn-primary"   id="btn-camera"  disabled>📷 Kamera öffnen</button>
-    <button class="btn btn-secondary" id="btn-gallery" disabled>🖼️ Aus Galerie wählen</button>
+    <button class="btn btn-primary"   id="btn-camera">📷 Kamera starten</button>
+    <button class="btn btn-secondary" id="btn-gallery">🖼️ Bild aus Galerie</button>
   </div>
 
-  <!-- ══ SCREEN 2: Processing ══ -->
+  <!-- ══ SCREEN 2: Verarbeitung ══ -->
   <div class="screen" id="screen-processing">
     <div class="canvas-wrap">
       <canvas id="proc-canvas"></canvas>
     </div>
     <div class="info-box">
-      <div class="spinner" style="width:18px;height:18px;margin:0;flex-shrink:0;border-width:3px"></div>
-      <span id="proc-status">Dokument wird erkannt …</span>
+      <div class="spinner"></div>
+      <div style="flex:1">
+        <div id="proc-status" style="margin-bottom:6px">Dokument wird erkannt …</div>
+        <div class="progress-wrap"><div class="progress-bar" id="progress-bar"></div></div>
+      </div>
     </div>
   </div>
 
-  <!-- ══ SCREEN 3: Preview ══ -->
+  <!-- ══ SCREEN 3: Vorschau ══ -->
   <div class="screen" id="screen-preview">
     <div class="canvas-wrap">
       <canvas id="preview-canvas"></canvas>
@@ -361,23 +310,22 @@
     </div>
   </div>
 
-  <!-- ══ SCREEN 4: PDF / Lock ══ -->
+  <!-- ══ SCREEN 4: PDF ══ -->
   <div class="screen" id="screen-pdf">
     <div class="canvas-wrap">
       <canvas id="pdf-canvas"></canvas>
     </div>
     <div class="lock-strip">🔒 Dokument gesperrt – keine Bearbeitung möglich</div>
     <div>
-      <div style="font-size:0.78rem;color:#78909c;margin-bottom:4px;">SHA-256 Dokumenten-Hash</div>
+      <div style="font-size:.78rem;color:#78909c;margin-bottom:4px">SHA-256 Hash</div>
       <div class="hash-box" id="hash-display">…</div>
     </div>
     <button class="btn btn-success" id="btn-proceed-send">📤 Weiter zum Versand</button>
   </div>
 
-  <!-- ══ SCREEN 5: Send ══ -->
+  <!-- ══ SCREEN 5: Versand ══ -->
   <div class="screen" id="screen-send">
     <div class="lock-strip">🔒 <span id="pdf-meta">PDF · gesperrt</span></div>
-
     <div>
       <label for="email-input">E-Mail-Adresse</label>
       <input type="email" id="email-input" placeholder="empfaenger@firma.de" autocomplete="email" />
@@ -386,23 +334,22 @@
       <label for="subject-input">Betreff</label>
       <input type="text" id="subject-input" value="Gescanntes Dokument" />
     </div>
-
-    <button class="btn btn-success" id="btn-send" disabled>📤 Per E-Mail senden</button>
+    <button class="btn btn-success"   id="btn-send"     disabled>📤 Per E-Mail senden</button>
     <button class="btn btn-secondary" id="btn-download">⬇️ PDF herunterladen</button>
     <button class="btn btn-outline"   id="btn-new">📄 Neues Dokument</button>
-
     <div id="send-status" class="info-box" style="display:none"></div>
   </div>
 
   <p id="status-bar"></p>
-
-  <button id="debug-toggle">🔧 Debug-Modus anzeigen</button>
+  <button id="debug-toggle">🔧 Debug-Modus</button>
   <div id="debug-panel">
-    <div><span class="d-label">Script-URL:            </span><span id="d-cv-url">–</span></div>
+    <div><span class="d-label">Script-URL:            </span><span id="d-cv-url">./libs/opencv.js</span></div>
     <div><span class="d-label">Script geladen:        </span><span id="d-script-loaded">⏳ …</span></div>
     <div><span class="d-label">window.cv vorhanden:   </span><span id="d-cv-exists">–</span></div>
     <div><span class="d-label">Runtime initialisiert: </span><span id="d-runtime-ready">⏳ …</span></div>
     <div><span class="d-label">OpenCV Version:        </span><span id="d-cv-version">–</span></div>
+    <div><span class="d-label">Kamera (getUserMedia): </span><span id="d-camera">–</span></div>
+    <div><span class="d-label">ROI verwendet:         </span><span id="d-roi">–</span></div>
     <div><span class="d-label">Dok. erkannt:          </span><span id="d-detected">–</span></div>
     <div><span class="d-label">Konturen gesamt:       </span><span id="d-contours">–</span></div>
     <div><span class="d-label">Quad-Konturen:         </span><span id="d-quads">–</span></div>
@@ -410,84 +357,64 @@
   </div>
 </div>
 
-<input type="file" id="file-cam"     accept="image/*" capture="environment" />
 <input type="file" id="file-gallery" accept="image/*" />
-
-<!-- hidden work canvas -->
 <canvas id="work-canvas" style="display:none"></canvas>
 
-<footer>Alle Daten bleiben auf dem Gerät · Kein Backend · HTTPS erforderlich für Kamera</footer>
+<footer style="margin-top:1.25rem;font-size:.72rem;color:#b0bec5;text-align:center">
+  Alle Daten bleiben auf dem Gerät · Kein Backend · HTTPS erforderlich für Kamera
+</footer>
 
 <script>
-// ═══════════════════════════════════════════════
-// State  (cvReady / cvFailed declared in <head>)
-// ═══════════════════════════════════════════════
-let originalFile = null;
-let warpedImageData = null; // ImageData of corrected doc
-let pdfBlob = null;
-let docHash = '';
-let docTimestamp = '';
+// ═══════════════════════════════════════════════════════════
+// State
+// ═══════════════════════════════════════════════════════════
+let originalImg    = null;   // Image-Objekt des aufgenommenen Fotos
+let roiRelative    = null;   // { x, y, w, h } als Anteil [0..1] des Originalbilds
+let warpedDataUrl  = null;
+let pdfBlob        = null;
+let docHash        = '';
+let cameraStream   = null;
 
-// ═══════════════════════════════════════════════
-// OpenCV lifecycle  (3-stufig)
-// ═══════════════════════════════════════════════
-const CV_URL = './libs/opencv.js';
-
-// Stufe 1: <script>-Tag wurde geparst und ausgeführt
+// ═══════════════════════════════════════════════════════════
+// OpenCV Lifecycle (3-stufig)
+// ═══════════════════════════════════════════════════════════
 function onOpenCvScriptLoaded() {
   cvScriptLoaded = true;
   cvWindowExists = (typeof cv !== 'undefined');
   updateDebug();
-  // Falls Module.onRuntimeInitialized bereits gefeuert hat (unwahrscheinlich, aber sicher)
   if (cvRuntimeReady) onCvRuntimeReady();
 }
 
-// Stufe 1 Fehler: Datei konnte nicht geladen werden
 function onOpenCvScriptError() {
   cvFailed = true;
   showCvError('Datei ./libs/opencv.js konnte nicht geladen werden.');
   updateDebug();
 }
 
-// Stufe 2+3: Module.onRuntimeInitialized hat gefeuert (aus <head>-Script)
 function onCvRuntimeReady() {
   cvWindowExists = (typeof cv !== 'undefined');
-  // cv muss existieren
   if (!cvWindowExists) {
     cvFailed = true;
-    showCvError('window.cv ist nach Runtime-Init nicht vorhanden.');
+    showCvError('window.cv nicht vorhanden nach Runtime-Init.');
     updateDebug();
     return;
   }
-  // Jetzt ist OpenCV wirklich bereit
   document.getElementById('cv-loading').style.display = 'none';
   document.getElementById('cv-ready-badge').style.display = 'flex';
-  // Kamera-Buttons freischalten
-  document.getElementById('btn-camera').disabled  = false;
-  document.getElementById('btn-gallery').disabled = false;
   setStatus('');
   updateDebug();
 }
 
 function showCvError(msg) {
   const el = document.getElementById('cv-loading');
-  el.innerHTML = `⚠️ Scan-Erkennung deaktiviert: ${msg}<br>Einfacher Modus aktiv (kein automatischer Zuschnitt).`;
+  el.innerHTML = `⚠️ Scan-Erkennung deaktiviert: ${msg} – Einfacher Modus aktiv.`;
   el.className = 'info-box warn';
   el.style.display = 'flex';
-  // Buttons trotzdem freischalten (Fallback-Modus)
-  document.getElementById('btn-camera').disabled  = false;
-  document.getElementById('btn-gallery').disabled = false;
+  document.getElementById('cv-ready-badge').style.display = 'none';
 }
 
-// Seite geladen: Ladeindikator zeigen, Buttons sperren, Timeout starten
 window.addEventListener('load', () => {
-  document.getElementById('d-cv-url').textContent = CV_URL;
-  // Buttons erst sperren bis OpenCV bereit (oder Fehler)
-  document.getElementById('btn-camera').disabled  = true;
-  document.getElementById('btn-gallery').disabled = true;
   document.getElementById('cv-loading').style.display = 'flex';
-
-  // Timeout: nach 30s aufgeben
   setTimeout(() => {
     if (!cvRuntimeReady && !cvFailed) {
       cvFailed = true;
@@ -497,45 +424,41 @@ window.addEventListener('load', () => {
   }, 30000);
 });
 
-// ── Debug-Panel ──
-function updateDebug(info = {}) {
-  const $ = id => document.getElementById(id);
-  const ok   = t => `<span class="d-ok">${t}</span>`;
-  const err  = t => `<span class="d-err">${t}</span>`;
-  const warn = t => `<span class="d-warn">${t}</span>`;
+// ── Debug ──
+function updateDebug(extra = {}) {
+  const $  = id => document.getElementById(id);
+  const ok = t  => `<span class="d-ok">${t}</span>`;
+  const er = t  => `<span class="d-err">${t}</span>`;
+  const wa = t  => `<span class="d-warn">${t}</span>`;
 
-  $('d-cv-url').textContent     = CV_URL;
-  $('d-script-loaded').innerHTML = cvScriptLoaded ? ok('JA') : cvFailed ? err('NEIN') : warn('⏳ …');
-  $('d-cv-exists').innerHTML    = cvWindowExists  ? ok('JA') : warn('NEIN');
-  $('d-runtime-ready').innerHTML = cvRuntimeReady ? ok('JA') : cvFailed ? err('NEIN') : warn('⏳ …');
+  $('d-script-loaded').innerHTML  = cvScriptLoaded ? ok('JA') : cvFailed ? er('NEIN') : wa('⏳');
+  $('d-cv-exists').innerHTML      = cvWindowExists  ? ok('JA') : wa('NEIN');
+  $('d-runtime-ready').innerHTML  = cvRuntimeReady  ? ok('JA') : cvFailed ? er('NEIN') : wa('⏳');
 
   if (cvRuntimeReady && typeof cv !== 'undefined') {
-    let version = '–';
-    try { version = cv.getBuildInformation().match(/Version:\s*(\S+)/)?.[1] ?? 'geladen'; } catch(e) {}
-    $('d-cv-version').textContent = version;
-  } else {
-    $('d-cv-version').textContent = '–';
+    let ver = '–';
+    try { ver = cv.getBuildInformation().match(/Version:\s*(\S+)/)?.[1] ?? 'geladen'; } catch(_) {}
+    $('d-cv-version').textContent = ver;
   }
-
-  if (info.contours !== undefined) $('d-contours').textContent = info.contours;
-  if (info.quads    !== undefined) $('d-quads').textContent    = info.quads;
-  if (info.detected !== undefined) $('d-detected').innerHTML   =
-    info.detected ? ok('JA') : warn('NEIN (Fallback)');
-  if (info.error    !== undefined) $('d-error').innerHTML = err(info.error);
+  if (extra.camera    !== undefined) $('d-camera').innerHTML   = extra.camera   ? ok('JA') : er('NEIN (Fallback)');
+  if (extra.roi       !== undefined) $('d-roi').textContent    = extra.roi;
+  if (extra.contours  !== undefined) $('d-contours').textContent = extra.contours;
+  if (extra.quads     !== undefined) $('d-quads').textContent    = extra.quads;
+  if (extra.detected  !== undefined) $('d-detected').innerHTML  = extra.detected ? ok('JA') : wa('NEIN (Fallback)');
+  if (extra.error     !== undefined) $('d-error').innerHTML     = er(extra.error);
 }
 
 document.getElementById('debug-toggle').addEventListener('click', () => {
-  const panel = document.getElementById('debug-panel');
-  const btn   = document.getElementById('debug-toggle');
-  const show  = !panel.classList.contains('visible');
-  panel.classList.toggle('visible', show);
-  btn.textContent = show ? '🔧 Debug ausblenden' : '🔧 Debug-Modus';
+  const p = document.getElementById('debug-panel');
+  const show = !p.classList.contains('visible');
+  p.classList.toggle('visible', show);
+  document.getElementById('debug-toggle').textContent = show ? '🔧 Debug ausblenden' : '🔧 Debug-Modus';
   if (show) updateDebug();
 });
 
-// ═══════════════════════════════════════════════
-// Navigation
-// ═══════════════════════════════════════════════
+// ═══════════════════════════════════════════════════════════
+// Stepper / Navigation
+// ═══════════════════════════════════════════════════════════
 const STEPS = ['capture','processing','preview','pdf','send'];
 
 function showScreen(name) {
@@ -550,79 +473,257 @@ function showScreen(name) {
   setStatus('');
 }
 
-function setStatus(msg) {
-  document.getElementById('status-bar').textContent = msg;
-}
+function setStatus(msg) { document.getElementById('status-bar').textContent = msg; }
+function setProgress(pct) { document.getElementById('progress-bar').style.width = pct + '%'; }
 
-// ═══════════════════════════════════════════════
-// File input triggers
-// ═══════════════════════════════════════════════
-document.getElementById('btn-camera').addEventListener('click', () => {
-  document.getElementById('file-cam').click();
-});
+// ═══════════════════════════════════════════════════════════
+// Kamera mit getUserMedia + A4-Overlay
+// ═══════════════════════════════════════════════════════════
+const videoEl   = document.getElementById('video');
+const overlayEl = document.getElementById('overlay-canvas');
+
+document.getElementById('btn-camera').addEventListener('click', startCamera);
 document.getElementById('btn-gallery').addEventListener('click', () => {
   document.getElementById('file-gallery').click();
 });
-
-document.getElementById('file-cam').addEventListener('change', e => handleFile(e.target.files[0]));
-document.getElementById('file-gallery').addEventListener('change', e => handleFile(e.target.files[0]));
-
-function handleFile(file) {
+document.getElementById('file-gallery').addEventListener('change', e => {
+  const file = e.target.files[0];
   if (!file) return;
-  originalFile = file;
+  stopCamera();
   const reader = new FileReader();
   reader.onload = ev => {
     const img = new Image();
-    img.onload = () => startProcessing(img);
+    img.onload = () => {
+      originalImg   = img;
+      roiRelative   = null; // kein ROI bei Galeriebild → volles Bild
+      updateDebug({ camera: false });
+      startProcessing();
+    };
     img.src = ev.target.result;
   };
   reader.readAsDataURL(file);
+});
+
+async function startCamera() {
+  try {
+    cameraStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }
+    });
+    document.getElementById('cam-placeholder').style.display = 'none';
+    videoEl.srcObject = cameraStream;
+    videoEl.style.display = 'block';
+    await videoEl.play();
+
+    overlayEl.style.display = 'block';
+    document.getElementById('camera-hint').style.display = 'block';
+    document.getElementById('btn-snap').style.display    = 'flex';
+    document.getElementById('btn-camera').style.display  = 'none';
+
+    // Overlay zeichnen sobald Video bereit
+    videoEl.addEventListener('loadedmetadata', drawOverlay, { once: true });
+    // Resize → Overlay neu zeichnen
+    const ro = new ResizeObserver(drawOverlay);
+    ro.observe(document.getElementById('camera-container'));
+
+    document.getElementById('btn-snap').addEventListener('click', captureFrame, { once: true });
+    updateDebug({ camera: true });
+  } catch(err) {
+    updateDebug({ camera: false, error: err.message });
+    // Fallback: file input
+    const fi = document.createElement('input');
+    fi.type = 'file'; fi.accept = 'image/*'; fi.capture = 'environment';
+    fi.onchange = e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const img = new Image();
+        img.onload = () => { originalImg = img; roiRelative = null; startProcessing(); };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    };
+    fi.click();
+  }
 }
 
-// ═══════════════════════════════════════════════
-// Processing
-// ═══════════════════════════════════════════════
-function startProcessing(img) {
+function stopCamera() {
+  if (cameraStream) { cameraStream.getTracks().forEach(t => t.stop()); cameraStream = null; }
+}
+
+// A4-Rahmen auf Overlay-Canvas zeichnen
+function drawOverlay() {
+  const container = document.getElementById('camera-container');
+  const W = overlayEl.width  = container.clientWidth;
+  const H = overlayEl.height = container.clientHeight;
+  const ctx = overlayEl.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+
+  // A4-Box: 85% Breite, zentriert, A4-Verhältnis
+  const boxW = Math.round(W * 0.85);
+  const boxH = Math.round(boxW * 1.4142);
+  const boxX = Math.round((W - boxW) / 2);
+  const boxY = Math.round((H - boxH) / 2);
+
+  // Außenbereich abdunkeln
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.50)';
+  ctx.fillRect(0, 0, W, H);
+  // Ausschnitt freistellen
+  ctx.clearRect(boxX, boxY, boxW, boxH);
+
+  // Rahmen
+  ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([6, 5]);
+  ctx.strokeRect(boxX + 1, boxY + 1, boxW - 2, boxH - 2);
+  ctx.setLineDash([]);
+
+  // Ecken
+  const cL = Math.round(Math.min(boxW, boxH) * 0.08);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  [
+    [boxX,        boxY,        1,  1],
+    [boxX + boxW, boxY,       -1,  1],
+    [boxX,        boxY + boxH, 1, -1],
+    [boxX + boxW, boxY + boxH,-1, -1],
+  ].forEach(([x, y, dx, dy]) => {
+    ctx.beginPath();
+    ctx.moveTo(x + dx * cL, y);
+    ctx.lineTo(x, y);
+    ctx.lineTo(x, y + dy * cL);
+    ctx.stroke();
+  });
+
+  // ROI als Anteil des Vollbilds speichern (für spätere Verarbeitung)
+  // Das Video-Element wird per object-fit:cover gestreckt → wir müssen
+  // die tatsächlich sichtbare Video-Fläche und den Crop-Bereich berechnen.
+  overlayEl._roi = { boxX, boxY, boxW, boxH, W, H };
+}
+
+// Foto aufnehmen
+function captureFrame() {
+  const W = videoEl.videoWidth;
+  const H = videoEl.videoHeight;
+
+  const snap = document.createElement('canvas');
+  snap.width = W; snap.height = H;
+  snap.getContext('2d').drawImage(videoEl, 0, 0);
+
+  stopCamera();
+
+  // ROI aus Overlay-Koordinaten auf Bildkoordinaten mappen
+  // (object-fit:cover → Bild ist zentriert, möglicherweise gecroppt)
+  const container = document.getElementById('camera-container');
+  const dispW = container.clientWidth;
+  const dispH = container.clientHeight;
+
+  const scaleX = W / dispW;
+  const scaleY = H / dispH;
+  // Wähle die größere Skalierung (cover-Verhalten)
+  const scale  = Math.max(scaleX, scaleY);
+
+  // Offset des Videos im Container (crop-Mittelpunkt)
+  const offX = (W - dispW  * scale) / 2;
+  const offY = (H - dispH * scale) / 2;
+
+  const roi = overlayEl._roi;
+  if (roi) {
+    const rx = Math.round(roi.boxX * scale + offX);
+    const ry = Math.round(roi.boxY * scale + offY);
+    const rw = Math.round(roi.boxW * scale);
+    const rh = Math.round(roi.boxH * scale);
+    // Clamp
+    roiRelative = {
+      x: Math.max(0, rx) / W,
+      y: Math.max(0, ry) / H,
+      w: Math.min(rw, W - Math.max(0, rx)) / W,
+      h: Math.min(rh, H - Math.max(0, ry)) / H,
+    };
+    updateDebug({ roi: `x=${(roiRelative.x*100).toFixed(1)}% y=${(roiRelative.y*100).toFixed(1)}% w=${(roiRelative.w*100).toFixed(1)}% h=${(roiRelative.h*100).toFixed(1)}%` });
+  }
+
+  const img = new Image();
+  img.onload = () => { originalImg = img; startProcessing(); };
+  img.src = snap.toDataURL('image/jpeg', 0.97);
+}
+
+// ═══════════════════════════════════════════════════════════
+// Verarbeitung
+// ═══════════════════════════════════════════════════════════
+function startProcessing() {
   showScreen('processing');
-  const procCanvas = document.getElementById('proc-canvas');
-  // Draw original scaled
-  const maxW = Math.min(img.width, 1600);
-  const scale = maxW / img.width;
-  procCanvas.width  = Math.round(img.width  * scale);
-  procCanvas.height = Math.round(img.height * scale);
-  const ctx = procCanvas.getContext('2d');
-  ctx.drawImage(img, 0, 0, procCanvas.width, procCanvas.height);
+  setProgress(10);
+  document.getElementById('proc-status').textContent = 'Bild vorbereiten …';
 
+  // Bild auf max. 1200px skalieren
+  const MAX = 1200;
+  const scale = Math.min(MAX / originalImg.width, MAX / originalImg.height, 1);
+  const W = Math.round(originalImg.width  * scale);
+  const H = Math.round(originalImg.height * scale);
+
+  const procCanvas = document.getElementById('proc-canvas');
+  procCanvas.width = W; procCanvas.height = H;
+  procCanvas.getContext('2d').drawImage(originalImg, 0, 0, W, H);
+
+  // 5-Sekunden-Timeout
+  const timeout = setTimeout(() => {
+    console.warn('Timeout: Fallback auf ROI-Crop');
+    applyFallbackCrop('Timeout nach 5 Sekunden – Rahmenbereich wurde verwendet.');
+  }, 5000);
+
+  setProgress(25);
   setTimeout(() => {
-    if (cvReady) {
-      processWithOpenCV(img, procCanvas, ctx);
+    if (cvRuntimeReady) {
+      processWithOpenCV(scale, timeout);
     } else {
-      processSimple(img);
+      clearTimeout(timeout);
+      applyFallbackCrop('Scan-Erkennung nicht verfügbar – Rahmenbereich wurde verwendet.');
     }
-  }, 100);
+  }, 80);
 }
 
-// ── OpenCV pipeline ──
-function processWithOpenCV(img, displayCanvas, displayCtx) {
+// ── OpenCV-Erkennung innerhalb ROI ──
+function processWithOpenCV(scale, timeoutHandle) {
   try {
     document.getElementById('proc-status').textContent = 'Kanten werden erkannt …';
-
-    // Work at reduced size for performance
-    const MAX = 1200;
-    const s = Math.min(MAX / img.width, MAX / img.height, 1);
-    const W = Math.round(img.width * s);
-    const H = Math.round(img.height * s);
+    setProgress(40);
 
     const work = document.getElementById('work-canvas');
-    work.width = W; work.height = H;
-    const wCtx = work.getContext('2d');
-    wCtx.drawImage(img, 0, 0, W, H);
+    const img  = originalImg;
 
-    let src = cv.imread(work);
-    let gray = new cv.Mat();
-    let blurred = new cv.Mat();
-    let edges = new cv.Mat();
-    let kernel = cv.Mat.ones(3, 3, cv.CV_8U);
+    // ROI-Bereich aus Originalbild ausschneiden (auf verkleinerte Arbeitsgröße skalieren)
+    let roiX, roiY, roiW, roiH;
+    if (roiRelative) {
+      roiX = Math.round(roiRelative.x * img.width  * scale);
+      roiY = Math.round(roiRelative.y * img.height * scale);
+      roiW = Math.round(roiRelative.w * img.width  * scale);
+      roiH = Math.round(roiRelative.h * img.height * scale);
+    } else {
+      // Kein ROI (Galeriebild) → 10% Rand abschneiden für bessere Erkennung
+      const procCanvas = document.getElementById('proc-canvas');
+      roiX = Math.round(procCanvas.width  * 0.05);
+      roiY = Math.round(procCanvas.height * 0.05);
+      roiW = Math.round(procCanvas.width  * 0.90);
+      roiH = Math.round(procCanvas.height * 0.90);
+    }
+
+    // ROI auf Work-Canvas zeichnen
+    work.width = roiW; work.height = roiH;
+    work.getContext('2d').drawImage(
+      document.getElementById('proc-canvas'),
+      roiX, roiY, roiW, roiH,
+      0, 0, roiW, roiH
+    );
+
+    setProgress(55);
+
+    let src      = cv.imread(work);
+    let gray     = new cv.Mat();
+    let blurred  = new cv.Mat();
+    let edges    = new cv.Mat();
+    let kernel   = cv.Mat.ones(3, 3, cv.CV_8U);
 
     cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
     cv.GaussianBlur(gray, blurred, new cv.Size(5, 5), 0);
@@ -633,19 +734,21 @@ function processWithOpenCV(img, displayCanvas, displayCtx) {
     let hierarchy = new cv.Mat();
     cv.findContours(edges, contours, hierarchy, cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE);
 
-    let bestPoly = null;
-    let bestArea = 0;
-    const minArea = W * H * 0.08;
-    let totalContours = contours.size();
-    let quadCount = 0;
+    setProgress(70);
 
-    for (let i = 0; i < totalContours; i++) {
-      let cnt = contours.get(i);
-      let area = cv.contourArea(cnt);
+    const total    = contours.size();
+    const minArea  = roiW * roiH * 0.10;
+    let bestPoly   = null;
+    let bestArea   = 0;
+    let quadCount  = 0;
+
+    for (let i = 0; i < total; i++) {
+      const cnt  = contours.get(i);
+      const area = cv.contourArea(cnt);
       if (area < minArea) { cnt.delete(); continue; }
 
-      let peri = cv.arcLength(cnt, true);
-      let approx = new cv.Mat();
+      const peri   = cv.arcLength(cnt, true);
+      const approx = new cv.Mat();
       cv.approxPolyDP(cnt, approx, 0.02 * peri, true);
 
       if (approx.rows === 4 && cv.isContourConvex(approx)) {
@@ -654,322 +757,271 @@ function processWithOpenCV(img, displayCanvas, displayCtx) {
           if (bestPoly) bestPoly.delete();
           bestArea = area;
           bestPoly = approx;
-        } else {
-          approx.delete();
-        }
-      } else {
-        approx.delete();
-      }
+        } else { approx.delete(); }
+      } else { approx.delete(); }
       cnt.delete();
     }
 
-    document.getElementById('proc-status').textContent = 'Perspektive wird korrigiert …';
+    updateDebug({ contours: total, quads: quadCount });
 
     let corners = null;
     if (bestPoly) {
+      // Koordinaten zurück in Originalbildraum (ohne scale, da wir später das Originalbild warpen)
       corners = [];
       for (let i = 0; i < 4; i++) {
         corners.push({
-          x: bestPoly.data32S[i * 2]     / s,
-          y: bestPoly.data32S[i * 2 + 1] / s
+          x: (bestPoly.data32S[i * 2]     + roiX) / scale,
+          y: (bestPoly.data32S[i * 2 + 1] + roiY) / scale,
         });
       }
       bestPoly.delete();
     }
 
-    updateDebug({ contours: totalContours, quads: quadCount, detected: !!corners });
-
-    // Cleanup
     [src, gray, blurred, edges, kernel].forEach(m => m.delete());
     contours.delete(); hierarchy.delete();
 
-    setTimeout(() => {
-      applyWarpAndEnhance(img, corners);
-    }, 50);
+    clearTimeout(timeoutHandle);
+    setProgress(85);
+
+    if (corners) {
+      updateDebug({ detected: true });
+      document.getElementById('proc-status').textContent = 'Perspektive wird korrigiert …';
+      setTimeout(() => applyWarpAndEnhance(corners, null), 30);
+    } else {
+      updateDebug({ detected: false });
+      applyFallbackCrop('Automatische Kanten nicht erkannt – Rahmenbereich wurde verwendet.');
+    }
 
   } catch(err) {
-    console.error('OpenCV error:', err);
+    clearTimeout(timeoutHandle);
+    console.error('OpenCV Fehler:', err);
     updateDebug({ error: err.message || String(err), detected: false });
-    processSimple(img);
+    applyFallbackCrop('Fehler bei Kantenerkennung – Rahmenbereich wurde verwendet.');
   }
 }
 
-// ── Fallback: no detection ──
-function processSimple(img) {
-  document.getElementById('detect-info').textContent =
-    '⚠️ Automatische Erkennung nicht verfügbar – Originalbild wird verwendet.';
-  document.getElementById('detect-info').classList.remove('success');
-  document.getElementById('detect-info').classList.add('warn');
-  applyWarpAndEnhance(img, null);
-}
+// ── Fallback: ROI einfach ausschneiden ──
+function applyFallbackCrop(message) {
+  document.getElementById('proc-status').textContent = 'Bild wird zugeschnitten …';
+  setProgress(85);
 
-// ── Perspective warp + enhance ──
-function applyWarpAndEnhance(img, corners) {
-  // Order corners: top-left, top-right, bottom-right, bottom-left
-  let ordered;
-  if (corners && corners.length === 4) {
-    ordered = orderCorners(corners);
+  const OUT_W = 1240, OUT_H = 1754;
+  const out   = document.createElement('canvas');
+  out.width   = OUT_W; out.height = OUT_H;
+  const ctx   = out.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, OUT_W, OUT_H);
+
+  const img = originalImg;
+  let sx, sy, sw, sh;
+  if (roiRelative) {
+    sx = roiRelative.x * img.width;
+    sy = roiRelative.y * img.height;
+    sw = roiRelative.w * img.width;
+    sh = roiRelative.h * img.height;
   } else {
-    ordered = null;
+    sx = 0; sy = 0; sw = img.width; sh = img.height;
   }
 
-  // Output canvas: A4 proportions at ~1240×1754
-  const OUT_W = 1240;
-  const OUT_H = 1754;
-  const outCanvas = document.createElement('canvas');
-  outCanvas.width = OUT_W;
-  outCanvas.height = OUT_H;
-  const outCtx = outCanvas.getContext('2d');
+  // Bild zentriert in A4 einpassen
+  const ratio = Math.min(OUT_W / sw, OUT_H / sh);
+  const dw = sw * ratio, dh = sh * ratio;
+  ctx.drawImage(img, sx, sy, sw, sh, (OUT_W - dw) / 2, (OUT_H - dh) / 2, dw, dh);
+  enhanceCanvas(out);
 
-  if (ordered) {
-    // Perspective transform via canvas (manual bilinear)
-    // We'll use cv for the actual warp
-    try {
-      const work = document.getElementById('work-canvas');
-      work.width = img.width; work.height = img.height;
-      const wCtx = work.getContext('2d');
-      wCtx.drawImage(img, 0, 0);
+  finalizePreview(out, message, 'warn');
+}
 
-      let src = cv.imread(work);
-      let dst = new cv.Mat();
+// ── Perspektivkorrektur ──
+function applyWarpAndEnhance(corners, _unused) {
+  const OUT_W = 1240, OUT_H = 1754;
+  const out   = document.createElement('canvas');
+  out.width   = OUT_W; out.height = OUT_H;
 
-      const srcPts = cv.matFromArray(4, 1, cv.CV_32FC2, [
-        ordered[0].x, ordered[0].y,
-        ordered[1].x, ordered[1].y,
-        ordered[2].x, ordered[2].y,
-        ordered[3].x, ordered[3].y,
-      ]);
-      const dstPts = cv.matFromArray(4, 1, cv.CV_32FC2, [
-        0, 0,
-        OUT_W, 0,
-        OUT_W, OUT_H,
-        0, OUT_H,
-      ]);
+  try {
+    const ordered = orderCorners(corners);
+    const work = document.getElementById('work-canvas');
+    work.width = originalImg.width; work.height = originalImg.height;
+    work.getContext('2d').drawImage(originalImg, 0, 0);
 
-      let M = cv.getPerspectiveTransform(srcPts, dstPts);
-      let dsize = new cv.Size(OUT_W, OUT_H);
-      cv.warpPerspective(src, dst, M, dsize, cv.INTER_LINEAR, cv.BORDER_CONSTANT,
-                         new cv.Scalar(255, 255, 255, 255));
+    let src    = cv.imread(work);
+    let dst    = new cv.Mat();
+    const sP   = cv.matFromArray(4, 1, cv.CV_32FC2, [
+      ordered[0].x, ordered[0].y,
+      ordered[1].x, ordered[1].y,
+      ordered[2].x, ordered[2].y,
+      ordered[3].x, ordered[3].y,
+    ]);
+    const dP   = cv.matFromArray(4, 1, cv.CV_32FC2, [0,0, OUT_W,0, OUT_W,OUT_H, 0,OUT_H]);
+    let M      = cv.getPerspectiveTransform(sP, dP);
+    cv.warpPerspective(src, dst, M, new cv.Size(OUT_W, OUT_H),
+                       cv.INTER_LINEAR, cv.BORDER_CONSTANT, new cv.Scalar(255,255,255,255));
+    cv.imshow(out, dst);
+    [src, dst, sP, dP, M].forEach(m => m.delete());
+  } catch(e) {
+    console.error('Warp-Fehler:', e);
+    out.getContext('2d').drawImage(originalImg, 0, 0, OUT_W, OUT_H);
+  }
 
-      cv.imshow(outCanvas, dst);
-      [src, dst, srcPts, dstPts, M].forEach(m => m.delete());
-    } catch(e) {
-      console.error('Warp error:', e);
-      outCtx.drawImage(img, 0, 0, OUT_W, OUT_H);
+  enhanceCanvas(out);
+  setProgress(100);
+  finalizePreview(out, '✅ Dokument erkannt, Perspektive korrigiert und ausgerichtet.', 'success');
+}
+
+function orderCorners(pts) {
+  const sorted = [...pts].sort((a, b) => a.y - b.y);
+  const top    = sorted.slice(0, 2).sort((a, b) => a.x - b.x);
+  const bot    = sorted.slice(2, 4).sort((a, b) => a.x - b.x);
+  return [top[0], top[1], bot[1], bot[0]];
+}
+
+function enhanceCanvas(canvas) {
+  const ctx  = canvas.getContext('2d');
+  const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const d    = data.data;
+  let minV   = 255, maxV = 0;
+  for (let i = 0; i < d.length; i += 16) {
+    const l = d[i] * .299 + d[i+1] * .587 + d[i+2] * .114;
+    if (l < minV) minV = l;
+    if (l > maxV) maxV = l;
+  }
+  const range = maxV - minV || 1;
+  for (let i = 0; i < d.length; i += 4) {
+    for (let c = 0; c < 3; c++) {
+      let v = ((d[i+c] - minV) / range) * 255;
+      v = 1.15 * (v - 128) + 136;
+      d[i+c] = Math.max(0, Math.min(255, Math.round(v)));
     }
-  } else {
-    // Fit image centered on white A4
-    outCtx.fillStyle = '#ffffff';
-    outCtx.fillRect(0, 0, OUT_W, OUT_H);
-    const ratio = Math.min(OUT_W / img.width, OUT_H / img.height);
-    const w = img.width * ratio, h = img.height * ratio;
-    outCtx.drawImage(img, (OUT_W - w) / 2, (OUT_H - h) / 2, w, h);
   }
+  ctx.putImageData(data, 0, 0);
+}
 
-  // Enhance: auto-levels + subtle contrast
-  enhanceCanvas(outCanvas);
+function finalizePreview(outCanvas, message, infoType) {
+  warpedDataUrl = outCanvas.toDataURL('image/jpeg', 0.93);
+  const prev = document.getElementById('preview-canvas');
+  prev.width  = outCanvas.width;
+  prev.height = outCanvas.height;
+  prev.getContext('2d').drawImage(outCanvas, 0, 0);
 
-  // Store result
-  warpedImageData = outCanvas.toDataURL('image/jpeg', 0.93);
-
-  // Show preview
-  const prevCanvas = document.getElementById('preview-canvas');
-  prevCanvas.width  = outCanvas.width;
-  prevCanvas.height = outCanvas.height;
-  prevCanvas.getContext('2d').drawImage(outCanvas, 0, 0);
-
-  if (corners) {
-    document.getElementById('detect-info').textContent =
-      '✅ Dokument erkannt, Perspektive korrigiert und ausgerichtet.';
-  }
+  const info = document.getElementById('detect-info');
+  info.textContent = message;
+  info.className   = 'info-box ' + infoType;
 
   showScreen('preview');
 }
 
-function orderCorners(pts) {
-  // Sort by y to find top/bottom pairs
-  const sorted = [...pts].sort((a, b) => a.y - b.y);
-  const top    = sorted.slice(0, 2).sort((a, b) => a.x - b.x);
-  const bottom = sorted.slice(2, 4).sort((a, b) => a.x - b.x);
-  return [top[0], top[1], bottom[1], bottom[0]]; // TL TR BR BL
-}
-
-function enhanceCanvas(canvas) {
-  const ctx = canvas.getContext('2d');
-  const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  const data = imageData.data;
-
-  // Find min/max for auto-levels (sample every 4th pixel for speed)
-  let minVal = 255, maxVal = 0;
-  for (let i = 0; i < data.length; i += 16) {
-    const lum = (data[i] * 0.299 + data[i+1] * 0.587 + data[i+2] * 0.114);
-    if (lum < minVal) minVal = lum;
-    if (lum > maxVal) maxVal = lum;
-  }
-
-  const range = maxVal - minVal || 1;
-  const contrast = 1.15;
-  const mid = 128;
-
-  for (let i = 0; i < data.length; i += 4) {
-    for (let c = 0; c < 3; c++) {
-      let v = ((data[i+c] - minVal) / range) * 255;
-      v = contrast * (v - mid) + mid + 8; // slight brightness boost
-      data[i+c] = Math.max(0, Math.min(255, Math.round(v)));
-    }
-  }
-  ctx.putImageData(imageData, 0, 0);
-}
-
-// ═══════════════════════════════════════════════
-// Preview actions
-// ═══════════════════════════════════════════════
+// ═══════════════════════════════════════════════════════════
+// Vorschau
+// ═══════════════════════════════════════════════════════════
 document.getElementById('btn-accept').addEventListener('click', generatePDF);
 document.getElementById('btn-retake').addEventListener('click', () => {
-  warpedImageData = null;
-  // reset file inputs
-  document.getElementById('file-cam').value = '';
+  warpedDataUrl = null; originalImg = null; roiRelative = null;
   document.getElementById('file-gallery').value = '';
-  document.getElementById('detect-info').className = 'info-box success';
+  // Kamera-UI zurücksetzen
+  document.getElementById('cam-placeholder').style.display = 'flex';
+  videoEl.style.display = 'none';
+  overlayEl.style.display = 'none';
+  document.getElementById('camera-hint').style.display = 'none';
+  document.getElementById('btn-snap').style.display    = 'none';
+  document.getElementById('btn-camera').style.display  = '';
   showScreen('capture');
 });
 
-// ═══════════════════════════════════════════════
-// PDF Generation
-// ═══════════════════════════════════════════════
+// ═══════════════════════════════════════════════════════════
+// PDF erzeugen
+// ═══════════════════════════════════════════════════════════
 async function generatePDF() {
   showScreen('pdf');
   setStatus('PDF wird erstellt …');
-
-  // Draw on pdf-canvas for display
   const pdfCanvas = document.getElementById('pdf-canvas');
   const img = new Image();
   img.onload = async () => {
-    pdfCanvas.width  = img.width;
-    pdfCanvas.height = img.height;
+    pdfCanvas.width = img.width; pdfCanvas.height = img.height;
     pdfCanvas.getContext('2d').drawImage(img, 0, 0);
-
     try {
       const { jsPDF } = window.jspdf;
       const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-      docTimestamp = new Date().toISOString();
-
-      // Metadata
-      pdf.setProperties({
-        title: 'Gescanntes Dokument',
-        creator: 'DokuScan Web-App',
-        creationDate: new Date(),
-      });
-
-      // Add timestamp text (tiny, top margin)
-      pdf.setFontSize(6);
-      pdf.setTextColor(180);
-      pdf.text(`Erstellt: ${formatDate()} | DokuScan`, 10, 4);
-
-      // Image (A4: 210×297mm, with 5mm margin)
-      pdf.addImage(warpedImageData, 'JPEG', 5, 7, 200, 283);
-
+      pdf.setProperties({ title: 'Gescanntes Dokument', creator: 'DokuScan' });
+      pdf.setFontSize(6); pdf.setTextColor(180);
+      pdf.text(`Erstellt: ${formatDate()} | DokuScan v1.5.0`, 10, 4);
+      pdf.addImage(warpedDataUrl, 'JPEG', 5, 7, 200, 283);
       pdfBlob = pdf.output('blob');
-
-      // SHA-256
       const buf = await pdfBlob.arrayBuffer();
       const hashBuf = await crypto.subtle.digest('SHA-256', buf);
-      docHash = Array.from(new Uint8Array(hashBuf))
-        .map(b => b.toString(16).padStart(2, '0')).join('');
-
+      docHash = Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2,'0')).join('');
       document.getElementById('hash-display').textContent = docHash;
-      setStatus('PDF erstellt und gesperrt.');
-    } catch(err) {
-      console.error(err);
-      setStatus('Fehler beim PDF-Erstellen: ' + err.message);
-    }
+      setStatus('');
+    } catch(e) { setStatus('PDF-Fehler: ' + e.message); }
   };
-  img.src = warpedImageData;
+  img.src = warpedDataUrl;
 }
 
 document.getElementById('btn-proceed-send').addEventListener('click', () => {
-  document.getElementById('pdf-meta').textContent =
-    `PDF · ${formatDate()} · SHA-256: ${docHash.slice(0,16)}…`;
-  document.getElementById('subject-input').value =
-    `Baudoku – Gescanntes Dokument ${formatDate()}`;
+  document.getElementById('pdf-meta').textContent = `PDF · ${formatDate()} · SHA-256: ${docHash.slice(0,16)}…`;
+  document.getElementById('subject-input').value = `DokuScan – ${formatDate()}`;
   showScreen('send');
 });
 
-// ═══════════════════════════════════════════════
-// Send
-// ═══════════════════════════════════════════════
-const emailInput   = document.getElementById('email-input');
-const subjectInput = document.getElementById('subject-input');
-const btnSend      = document.getElementById('btn-send');
+// ═══════════════════════════════════════════════════════════
+// Versand
+// ═══════════════════════════════════════════════════════════
+const emailInput = document.getElementById('email-input');
+const btnSend    = document.getElementById('btn-send');
 
-emailInput.addEventListener('input', updateSendBtn);
-function updateSendBtn() {
+emailInput.addEventListener('input', () => {
   btnSend.disabled = !emailInput.validity.valid || !emailInput.value.trim();
-}
+});
 
 btnSend.addEventListener('click', async () => {
   const email   = emailInput.value.trim();
-  const subject = subjectInput.value.trim() || 'Gescanntes Dokument';
+  const subject = document.getElementById('subject-input').value.trim() || 'Gescanntes Dokument';
   if (!pdfBlob || !email) return;
 
-  const file = new File([pdfBlob], `baudoku_${formatDate(true)}.pdf`, { type: 'application/pdf' });
-
+  const file = new File([pdfBlob], `dokuscan_${formatDate(true)}.pdf`, { type: 'application/pdf' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try {
       await navigator.share({ files: [file], title: subject, text: `An: ${email}` });
       showSendStatus('Teilen-Dialog geöffnet.', 'success');
       return;
-    } catch(e) {
-      if (e.name === 'AbortError') return;
-    }
+    } catch(e) { if (e.name === 'AbortError') return; }
   }
-
-  // Fallback: mailto (no attachment possible in browser)
-  const body = encodeURIComponent(
-    `Gescanntes Dokument vom ${formatDate()}\n\nSHA-256: ${docHash}`
-  );
-  window.location.href =
-    `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${body}`;
-  showSendStatus('E-Mail-App geöffnet. Bitte PDF manuell als Anhang hinzufügen (verwende "PDF herunterladen").', 'warn');
+  window.location.href = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}`;
+  showSendStatus('E-Mail-App geöffnet – bitte PDF als Anhang hinzufügen.', 'warn');
 });
 
 document.getElementById('btn-download').addEventListener('click', () => {
   if (!pdfBlob) return;
   const a = document.createElement('a');
   a.href = URL.createObjectURL(pdfBlob);
-  a.download = `baudoku_${formatDate(true)}.pdf`;
+  a.download = `dokuscan_${formatDate(true)}.pdf`;
   a.click();
   showSendStatus('PDF heruntergeladen.', 'success');
 });
 
 document.getElementById('btn-new').addEventListener('click', () => {
-  pdfBlob = null; warpedImageData = null; originalFile = null;
-  docHash = ''; docTimestamp = '';
-  document.getElementById('file-cam').value = '';
+  pdfBlob = null; warpedDataUrl = null; originalImg = null; roiRelative = null; docHash = '';
   document.getElementById('file-gallery').value = '';
-  document.getElementById('email-input').value = '';
-  document.getElementById('detect-info').className = 'info-box success';
-  btnSend.disabled = true;
+  emailInput.value = ''; btnSend.disabled = true;
+  document.getElementById('send-status').style.display = 'none';
+  document.getElementById('cam-placeholder').style.display = 'flex';
+  videoEl.style.display = 'none';
+  overlayEl.style.display = 'none';
+  document.getElementById('camera-hint').style.display = 'none';
+  document.getElementById('btn-snap').style.display    = 'none';
+  document.getElementById('btn-camera').style.display  = '';
   showScreen('capture');
 });
 
-function showSendStatus(msg, type = '') {
+function showSendStatus(msg, type) {
   const el = document.getElementById('send-status');
-  el.textContent = msg;
-  el.className = 'info-box ' + type;
-  el.style.display = 'flex';
+  el.textContent = msg; el.className = 'info-box ' + type; el.style.display = 'flex';
 }
 
-// ═══════════════════════════════════════════════
-// Helpers
-// ═══════════════════════════════════════════════
 function formatDate(forFile = false) {
-  const d = new Date();
-  const p = n => String(n).padStart(2, '0');
-  if (forFile) {
-    return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
-  }
-  return `${p(d.getDate())}.${p(d.getMonth()+1)}.${d.getFullYear()}`;
+  const d = new Date(), p = n => String(n).padStart(2,'0');
+  return forFile
+    ? `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`
+    : `${p(d.getDate())}.${p(d.getMonth()+1)}.${d.getFullYear()}`;
 }
 </script>
 </body>
