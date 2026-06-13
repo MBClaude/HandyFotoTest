@@ -3,109 +3,137 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#1a73e8" />
-  <title>HandyFoto – Baudoku</title>
+  <meta name="theme-color" content="#1565c0" />
+  <title>DokuScan – Dokumentenscanner</title>
+
+  <!-- jsPDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <!-- OpenCV.js (async) -->
+  <script async src="https://docs.opencv.org/4.10.0/opencv.js" onload="onOpenCvReady()" onerror="onOpenCvError()"></script>
+
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
+    :root {
+      --blue: #1565c0;
+      --blue-light: #e3f2fd;
+      --green: #2e7d32;
+      --green-light: #e8f5e9;
+      --red: #c62828;
+      --red-light: #ffebee;
+      --gray: #546e7a;
+      --bg: #eceff1;
+      --card: #fff;
+      --radius: 14px;
+    }
+
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: #f0f4f8;
+      background: var(--bg);
       color: #1a1a2e;
       min-height: 100dvh;
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding: 1.5rem 1rem 2rem;
+      padding: 1rem 1rem 2.5rem;
     }
 
     header {
       width: 100%;
-      max-width: 480px;
-      margin-bottom: 1.5rem;
+      max-width: 520px;
       text-align: center;
+      margin-bottom: 1.25rem;
     }
+    header h1 { font-size: 1.4rem; font-weight: 800; color: var(--blue); }
+    header p  { font-size: 0.82rem; color: var(--gray); margin-top: 3px; }
 
-    header h1 {
-      font-size: 1.4rem;
+    /* ── Stepper ── */
+    .stepper {
+      display: flex;
+      width: 100%;
+      max-width: 520px;
+      margin-bottom: 1.25rem;
+      gap: 0;
+    }
+    .step {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      position: relative;
+    }
+    .step:not(:last-child)::after {
+      content: '';
+      position: absolute;
+      top: 14px;
+      left: 50%;
+      width: 100%;
+      height: 2px;
+      background: #cfd8dc;
+    }
+    .step.active::after, .step.done::after { background: var(--blue); }
+    .step-dot {
+      width: 28px; height: 28px;
+      border-radius: 50%;
+      background: #cfd8dc;
+      color: #fff;
+      font-size: 0.72rem;
       font-weight: 700;
-      color: #1a73e8;
-      letter-spacing: -0.3px;
+      display: flex; align-items: center; justify-content: center;
+      position: relative; z-index: 1;
+      transition: background 0.25s;
     }
+    .step.active .step-dot { background: var(--blue); }
+    .step.done   .step-dot { background: var(--green); }
+    .step-label { font-size: 0.65rem; color: var(--gray); text-align: center; line-height: 1.2; }
+    .step.active .step-label { color: var(--blue); font-weight: 700; }
 
-    header p {
-      font-size: 0.85rem;
-      color: #666;
-      margin-top: 0.25rem;
-    }
-
+    /* ── Card ── */
     .card {
-      background: #fff;
-      border-radius: 16px;
-      box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+      background: var(--card);
+      border-radius: var(--radius);
+      box-shadow: 0 2px 16px rgba(0,0,0,0.09);
       padding: 1.5rem;
       width: 100%;
-      max-width: 480px;
+      max-width: 520px;
       display: flex;
       flex-direction: column;
-      gap: 1.25rem;
+      gap: 1.1rem;
     }
 
-    /* ── Foto-Bereich ── */
-    #photo-area {
-      position: relative;
+    /* ── Canvas / Preview ── */
+    .canvas-wrap {
       width: 100%;
-      aspect-ratio: 210 / 297; /* DIN A4 */
-      background: #e8edf2;
+      background: #263238;
       border-radius: 10px;
-      border: 2px dashed #b0bec5;
       display: flex;
-      flex-direction: column;
       align-items: center;
       justify-content: center;
       overflow: hidden;
-      cursor: pointer;
-      transition: border-color 0.2s;
+      min-height: 180px;
+      position: relative;
     }
-
-    #photo-area:hover { border-color: #1a73e8; }
-
-    #photo-area svg {
-      width: 48px;
-      height: 48px;
-      opacity: 0.4;
+    .canvas-wrap canvas, .canvas-wrap img {
+      max-width: 100%;
+      max-height: 65vh;
+      display: block;
     }
-
-    #photo-area p {
-      margin-top: 0.6rem;
-      font-size: 0.9rem;
-      color: #78909c;
-    }
-
-    #preview {
+    #overlay-canvas {
       position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-      display: none;
+      top: 0; left: 0;
+      pointer-events: none;
     }
-
-    #lock-badge {
-      display: none;
-      position: absolute;
-      top: 8px;
-      right: 8px;
-      background: rgba(0,0,0,0.55);
-      color: #fff;
-      font-size: 0.7rem;
-      padding: 3px 8px;
-      border-radius: 20px;
-      gap: 4px;
+    .placeholder {
+      display: flex;
+      flex-direction: column;
       align-items: center;
+      gap: 0.6rem;
+      padding: 3rem 1rem;
+      color: #90a4ae;
     }
-
-    #lock-badge.visible { display: flex; }
+    .placeholder svg { width: 56px; height: 56px; opacity: 0.6; }
+    .placeholder p { font-size: 0.9rem; }
 
     /* ── Buttons ── */
     .btn {
@@ -114,248 +142,681 @@
       justify-content: center;
       gap: 0.5rem;
       width: 100%;
-      padding: 0.85rem 1rem;
+      padding: 0.88rem 1rem;
       border: none;
       border-radius: 10px;
       font-size: 1rem;
-      font-weight: 600;
+      font-weight: 700;
       cursor: pointer;
       transition: opacity 0.15s, transform 0.1s;
+      letter-spacing: 0.01em;
     }
+    .btn:active:not(:disabled) { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.38; cursor: not-allowed; }
+    .btn-primary   { background: var(--blue);  color: #fff; }
+    .btn-success   { background: var(--green); color: #fff; }
+    .btn-danger    { background: var(--red-light); color: var(--red); }
+    .btn-secondary { background: var(--blue-light); color: var(--blue); }
+    .btn-outline   { background: transparent; color: var(--gray); border: 1.5px solid #cfd8dc; }
 
-    .btn:active { transform: scale(0.97); }
-    .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+    .btn-row { display: flex; gap: 0.75rem; }
+    .btn-row .btn { flex: 1; }
 
-    .btn-primary   { background: #1a73e8; color: #fff; }
-    .btn-secondary { background: #e8f0fe; color: #1a73e8; }
-    .btn-danger    { background: #fce8e6; color: #c5221f; }
-    .btn-success   { background: #137333; color: #fff; }
-
-    /* ── E-Mail ── */
-    label {
-      font-size: 0.85rem;
-      font-weight: 600;
-      color: #444;
-      display: block;
-      margin-bottom: 0.35rem;
-    }
-
-    input[type="email"] {
+    /* ── Input ── */
+    label { font-size: 0.83rem; font-weight: 700; color: #444; display: block; margin-bottom: 4px; }
+    input[type="email"], input[type="text"] {
       width: 100%;
-      padding: 0.75rem 1rem;
-      border: 1.5px solid #dde3ea;
+      padding: 0.78rem 1rem;
+      border: 1.5px solid #cfd8dc;
       border-radius: 10px;
       font-size: 1rem;
       outline: none;
       transition: border-color 0.2s;
     }
+    input:focus { border-color: var(--blue); }
 
-    input[type="email"]:focus { border-color: #1a73e8; }
+    /* ── Status / info ── */
+    .info-box {
+      background: var(--blue-light);
+      border-radius: 8px;
+      padding: 0.75rem 1rem;
+      font-size: 0.83rem;
+      color: #0d47a1;
+      display: flex;
+      align-items: flex-start;
+      gap: 0.5rem;
+    }
+    .info-box.success { background: var(--green-light); color: #1b5e20; }
+    .info-box.error   { background: var(--red-light);   color: var(--red); }
+    .info-box.warn    { background: #fff8e1; color: #e65100; }
 
-    /* ── Status ── */
-    #status {
+    #status-bar {
       font-size: 0.85rem;
       text-align: center;
+      color: var(--gray);
       min-height: 1.2em;
-      color: #555;
     }
 
-    #status.error { color: #c5221f; }
-    #status.success { color: #137333; }
+    /* ── Lock badge ── */
+    .lock-strip {
+      background: #37474f;
+      color: #eceff1;
+      border-radius: 8px;
+      padding: 0.6rem 1rem;
+      font-size: 0.8rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
 
-    /* hidden file input */
-    #file-input { display: none; }
+    /* ── Hash display ── */
+    .hash-box {
+      background: #f5f5f5;
+      border-radius: 6px;
+      padding: 0.5rem 0.75rem;
+      font-family: monospace;
+      font-size: 0.68rem;
+      color: #546e7a;
+      word-break: break-all;
+    }
+
+    /* ── Loading spinner ── */
+    .spinner {
+      width: 40px; height: 40px;
+      border: 4px solid #e3f2fd;
+      border-top-color: var(--blue);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 1rem auto;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
 
     footer {
       margin-top: 1.5rem;
-      font-size: 0.75rem;
-      color: #aaa;
+      font-size: 0.72rem;
+      color: #b0bec5;
       text-align: center;
     }
+
+    /* Screens */
+    .screen { display: none; }
+    .screen.active { display: contents; }
+
+    /* hidden inputs */
+    #file-cam, #file-gallery { display: none; }
   </style>
 </head>
 <body>
 
 <header>
-  <h1>📄 HandyFoto Baudoku</h1>
-  <p>Dokument fotografieren &amp; ans Büro senden</p>
+  <h1>📄 DokuScan</h1>
+  <p>Dokument fotografieren · Automatisch erkennen · Als PDF senden</p>
 </header>
+
+<!-- Stepper -->
+<div class="stepper" id="stepper">
+  <div class="step active" id="s1"><div class="step-dot">1</div><div class="step-label">Foto</div></div>
+  <div class="step"        id="s2"><div class="step-dot">2</div><div class="step-label">Erkennung</div></div>
+  <div class="step"        id="s3"><div class="step-dot">3</div><div class="step-label">Vorschau</div></div>
+  <div class="step"        id="s4"><div class="step-dot">4</div><div class="step-label">PDF</div></div>
+  <div class="step"        id="s5"><div class="step-dot">5</div><div class="step-label">Versand</div></div>
+</div>
 
 <div class="card">
 
-  <!-- Foto-Bereich -->
-  <div id="photo-area" role="button" aria-label="Foto aufnehmen" tabindex="0">
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
-         stroke="#78909c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
-      <circle cx="12" cy="13" r="4"/>
-    </svg>
-    <p>Foto aufnehmen</p>
-    <img id="preview" alt="Dokumentvorschau" />
-    <span id="lock-badge">🔒 gesperrt</span>
+  <!-- ══ SCREEN 1: Capture ══ -->
+  <div class="screen active" id="screen-capture">
+    <div class="canvas-wrap">
+      <div class="placeholder">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+             stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+          <circle cx="12" cy="13" r="4"/>
+        </svg>
+        <p>Foto aufnehmen oder aus Galerie wählen</p>
+      </div>
+    </div>
+
+    <div id="cv-loading" class="info-box" style="display:none">
+      <div class="spinner" style="width:18px;height:18px;margin:0;flex-shrink:0;border-width:3px"></div>
+      OpenCV wird geladen …
+    </div>
+
+    <button class="btn btn-primary" id="btn-camera">📷 Kamera öffnen</button>
+    <button class="btn btn-secondary" id="btn-gallery">🖼️ Aus Galerie wählen</button>
   </div>
 
-  <input type="file" id="file-input" accept="image/*" capture="environment" />
-
-  <!-- Aktions-Buttons -->
-  <button id="btn-capture" class="btn btn-primary">
-    📷 Foto aufnehmen
-  </button>
-
-  <button id="btn-retake" class="btn btn-danger" style="display:none">
-    🔄 Neues Foto aufnehmen
-  </button>
-
-  <!-- E-Mail -->
-  <div id="email-section" style="display:none">
-    <label for="email-input">E-Mail-Adresse Büro</label>
-    <input type="email" id="email-input" placeholder="buero@beispiel.de"
-           autocomplete="email" inputmode="email" />
+  <!-- ══ SCREEN 2: Processing ══ -->
+  <div class="screen" id="screen-processing">
+    <div class="canvas-wrap">
+      <canvas id="proc-canvas"></canvas>
+    </div>
+    <div class="info-box">
+      <div class="spinner" style="width:18px;height:18px;margin:0;flex-shrink:0;border-width:3px"></div>
+      <span id="proc-status">Dokument wird erkannt …</span>
+    </div>
   </div>
 
-  <!-- Senden -->
-  <button id="btn-send" class="btn btn-success" style="display:none" disabled>
-    📤 Senden
-  </button>
+  <!-- ══ SCREEN 3: Preview ══ -->
+  <div class="screen" id="screen-preview">
+    <div class="canvas-wrap">
+      <canvas id="preview-canvas"></canvas>
+    </div>
+    <div id="detect-info" class="info-box success">✅ Dokument erkannt und ausgerichtet.</div>
+    <div class="btn-row">
+      <button class="btn btn-success" id="btn-accept">✔ Übernehmen</button>
+      <button class="btn btn-danger"  id="btn-retake">↩ Neu aufnehmen</button>
+    </div>
+  </div>
 
-  <!-- Fallback: Herunterladen -->
-  <button id="btn-download" class="btn btn-secondary" style="display:none">
-    ⬇️ Bild herunterladen
-  </button>
+  <!-- ══ SCREEN 4: PDF / Lock ══ -->
+  <div class="screen" id="screen-pdf">
+    <div class="canvas-wrap">
+      <canvas id="pdf-canvas"></canvas>
+    </div>
+    <div class="lock-strip">🔒 Dokument gesperrt – keine Bearbeitung möglich</div>
+    <div>
+      <div style="font-size:0.78rem;color:#78909c;margin-bottom:4px;">SHA-256 Dokumenten-Hash</div>
+      <div class="hash-box" id="hash-display">…</div>
+    </div>
+    <button class="btn btn-success" id="btn-proceed-send">📤 Weiter zum Versand</button>
+  </div>
 
-  <p id="status"></p>
+  <!-- ══ SCREEN 5: Send ══ -->
+  <div class="screen" id="screen-send">
+    <div class="lock-strip">🔒 <span id="pdf-meta">PDF · gesperrt</span></div>
 
+    <div>
+      <label for="email-input">E-Mail-Adresse</label>
+      <input type="email" id="email-input" placeholder="empfaenger@firma.de" autocomplete="email" />
+    </div>
+    <div>
+      <label for="subject-input">Betreff</label>
+      <input type="text" id="subject-input" value="Gescanntes Dokument" />
+    </div>
+
+    <button class="btn btn-success" id="btn-send" disabled>📤 Per E-Mail senden</button>
+    <button class="btn btn-secondary" id="btn-download">⬇️ PDF herunterladen</button>
+    <button class="btn btn-outline"   id="btn-new">📄 Neues Dokument</button>
+
+    <div id="send-status" class="info-box" style="display:none"></div>
+  </div>
+
+  <p id="status-bar"></p>
 </div>
 
-<footer>HTTPS erforderlich · Kein Backend · Daten verlassen das Gerät nur beim Senden</footer>
+<input type="file" id="file-cam"     accept="image/*" capture="environment" />
+<input type="file" id="file-gallery" accept="image/*" />
+
+<!-- hidden work canvas -->
+<canvas id="work-canvas" style="display:none"></canvas>
+
+<footer>Alle Daten bleiben auf dem Gerät · Kein Backend · HTTPS erforderlich für Kamera</footer>
 
 <script>
-  const fileInput   = document.getElementById('file-input');
-  const photoArea   = document.getElementById('photo-area');
-  const preview     = document.getElementById('preview');
-  const lockBadge   = document.getElementById('lock-badge');
-  const btnCapture  = document.getElementById('btn-capture');
-  const btnRetake   = document.getElementById('btn-retake');
-  const btnSend     = document.getElementById('btn-send');
-  const btnDownload = document.getElementById('btn-download');
-  const emailSection= document.getElementById('email-section');
-  const emailInput  = document.getElementById('email-input');
-  const status      = document.getElementById('status');
+// ═══════════════════════════════════════════════
+// State
+// ═══════════════════════════════════════════════
+let cvReady = false;
+let cvFailed = false;
+let originalFile = null;
+let warpedImageData = null; // ImageData of corrected doc
+let pdfBlob = null;
+let docHash = '';
+let docTimestamp = '';
 
-  let capturedFile = null;
+// ═══════════════════════════════════════════════
+// OpenCV lifecycle
+// ═══════════════════════════════════════════════
+function onOpenCvReady() {
+  cvReady = true;
+  document.getElementById('cv-loading').style.display = 'none';
+  setStatus('Bereit.');
+}
+function onOpenCvError() {
+  cvFailed = true;
+  document.getElementById('cv-loading').innerHTML =
+    '⚠️ OpenCV konnte nicht geladen werden. Einfacher Modus aktiv.';
+  document.getElementById('cv-loading').classList.add('warn');
+  document.getElementById('cv-loading').style.display = 'flex';
+}
 
-  // Kamera öffnen
-  function openCamera() {
-    fileInput.click();
+// Show loading indicator until OpenCV loaded or failed
+window.addEventListener('load', () => {
+  if (!cvReady && !cvFailed) {
+    document.getElementById('cv-loading').style.display = 'flex';
   }
+});
 
-  btnCapture.addEventListener('click', openCamera);
-  photoArea.addEventListener('click', () => { if (!capturedFile) openCamera(); });
-  photoArea.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !capturedFile) openCamera(); });
+// ═══════════════════════════════════════════════
+// Navigation
+// ═══════════════════════════════════════════════
+const STEPS = ['capture','processing','preview','pdf','send'];
 
-  // Bild aufgenommen
-  fileInput.addEventListener('change', () => {
-    const file = fileInput.files[0];
-    if (!file) return;
-
-    capturedFile = file;
-    const url = URL.createObjectURL(file);
-
-    preview.src = url;
-    preview.style.display = 'block';
-    lockBadge.classList.add('visible');
-    photoArea.style.cursor = 'default';
-
-    btnCapture.style.display = 'none';
-    btnRetake.style.display = '';
-    emailSection.style.display = '';
-    btnSend.style.display = '';
-    btnDownload.style.display = '';
-
-    updateSendBtn();
-    setStatus('');
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById('screen-' + name).classList.add('active');
+  const idx = STEPS.indexOf(name);
+  document.querySelectorAll('.step').forEach((el, i) => {
+    el.classList.remove('active','done');
+    if (i < idx) el.classList.add('done');
+    else if (i === idx) el.classList.add('active');
   });
+  setStatus('');
+}
 
-  // Neues Foto
-  btnRetake.addEventListener('click', () => {
-    capturedFile = null;
-    fileInput.value = '';
-    preview.src = '';
-    preview.style.display = 'none';
-    lockBadge.classList.remove('visible');
-    photoArea.style.cursor = 'pointer';
+function setStatus(msg) {
+  document.getElementById('status-bar').textContent = msg;
+}
 
-    btnCapture.style.display = '';
-    btnRetake.style.display = 'none';
-    emailSection.style.display = 'none';
-    btnSend.style.display = 'none';
-    btnDownload.style.display = 'none';
-    btnSend.disabled = true;
-    setStatus('');
-  });
+// ═══════════════════════════════════════════════
+// File input triggers
+// ═══════════════════════════════════════════════
+document.getElementById('btn-camera').addEventListener('click', () => {
+  document.getElementById('file-cam').click();
+});
+document.getElementById('btn-gallery').addEventListener('click', () => {
+  document.getElementById('file-gallery').click();
+});
 
-  // E-Mail-Validierung → Senden-Button
-  emailInput.addEventListener('input', updateSendBtn);
+document.getElementById('file-cam').addEventListener('change', e => handleFile(e.target.files[0]));
+document.getElementById('file-gallery').addEventListener('change', e => handleFile(e.target.files[0]));
 
-  function updateSendBtn() {
-    const valid = emailInput.validity.valid && emailInput.value.trim() !== '';
-    btnSend.disabled = !capturedFile || !valid;
-  }
+function handleFile(file) {
+  if (!file) return;
+  originalFile = file;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const img = new Image();
+    img.onload = () => startProcessing(img);
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
 
-  // Senden via Web Share API
-  btnSend.addEventListener('click', async () => {
-    const email = emailInput.value.trim();
-    if (!capturedFile || !email) return;
+// ═══════════════════════════════════════════════
+// Processing
+// ═══════════════════════════════════════════════
+function startProcessing(img) {
+  showScreen('processing');
+  const procCanvas = document.getElementById('proc-canvas');
+  // Draw original scaled
+  const maxW = Math.min(img.width, 1600);
+  const scale = maxW / img.width;
+  procCanvas.width  = Math.round(img.width  * scale);
+  procCanvas.height = Math.round(img.height * scale);
+  const ctx = procCanvas.getContext('2d');
+  ctx.drawImage(img, 0, 0, procCanvas.width, procCanvas.height);
 
-    const subject = encodeURIComponent('Baudoku – ' + formatDate());
+  setTimeout(() => {
+    if (cvReady) {
+      processWithOpenCV(img, procCanvas, ctx);
+    } else {
+      processSimple(img);
+    }
+  }, 100);
+}
 
-    // Web Share API (unterstützt Datei-Anhänge auf Android/iOS)
-    if (navigator.canShare && navigator.canShare({ files: [capturedFile] })) {
-      try {
-        await navigator.share({
-          files: [capturedFile],
-          title: 'Baudoku',
-          text: `Bitte weiterleiten an: ${email}\nDatum: ${formatDate()}`,
-        });
-        setStatus('Teilen-Dialog geöffnet.', 'success');
-        return;
-      } catch (err) {
-        if (err.name !== 'AbortError') {
-          setStatus('Teilen fehlgeschlagen – bitte Bild herunterladen.', 'error');
-        }
-        return;
+// ── OpenCV pipeline ──
+function processWithOpenCV(img, displayCanvas, displayCtx) {
+  try {
+    document.getElementById('proc-status').textContent = 'Kanten werden erkannt …';
+
+    // Work at reduced size for performance
+    const MAX = 1200;
+    const s = Math.min(MAX / img.width, MAX / img.height, 1);
+    const W = Math.round(img.width * s);
+    const H = Math.round(img.height * s);
+
+    const work = document.getElementById('work-canvas');
+    work.width = W; work.height = H;
+    const wCtx = work.getContext('2d');
+    wCtx.drawImage(img, 0, 0, W, H);
+
+    let src = cv.imread(work);
+    let gray = new cv.Mat();
+    let blurred = new cv.Mat();
+    let edges = new cv.Mat();
+    let kernel = cv.Mat.ones(3, 3, cv.CV_8U);
+
+    cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+    cv.GaussianBlur(gray, blurred, new cv.Size(5, 5), 0);
+    cv.Canny(blurred, edges, 50, 180);
+    cv.dilate(edges, edges, kernel);
+
+    let contours  = new cv.MatVector();
+    let hierarchy = new cv.Mat();
+    cv.findContours(edges, contours, hierarchy, cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE);
+
+    let bestPoly = null;
+    let bestArea = 0;
+    const minArea = W * H * 0.08;
+
+    for (let i = 0; i < contours.size(); i++) {
+      let cnt = contours.get(i);
+      let area = cv.contourArea(cnt);
+      if (area < minArea) { cnt.delete(); continue; }
+
+      let peri = cv.arcLength(cnt, true);
+      let approx = new cv.Mat();
+      cv.approxPolyDP(cnt, approx, 0.02 * peri, true);
+
+      if (approx.rows === 4 && cv.isContourConvex(approx) && area > bestArea) {
+        if (bestPoly) bestPoly.delete();
+        bestArea = area;
+        bestPoly = approx;
+      } else {
+        approx.delete();
       }
+      cnt.delete();
     }
 
-    // Fallback: mailto-Link (kein Dateianhang möglich)
-    setStatus('Web Share nicht verfügbar – bitte Bild herunterladen und manuell anhängen.', 'error');
-    const mailtoLink = `mailto:${encodeURIComponent(email)}?subject=${subject}&body=Baudoku%20vom%20${encodeURIComponent(formatDate())}`;
-    window.location.href = mailtoLink;
-  });
+    document.getElementById('proc-status').textContent = 'Perspektive wird korrigiert …';
 
-  // Bild herunterladen
-  btnDownload.addEventListener('click', () => {
-    if (!capturedFile) return;
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(capturedFile);
-    a.download = `baudoku_${formatDate(true)}.jpg`;
-    a.click();
-    setStatus('Bild gespeichert – bitte manuell per E-Mail versenden.', 'success');
-  });
-
-  function formatDate(forFilename = false) {
-    const d = new Date();
-    const pad = n => String(n).padStart(2, '0');
-    if (forFilename) {
-      return `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}`;
+    let corners = null;
+    if (bestPoly) {
+      // Extract 4 corners, scale back to original image space
+      corners = [];
+      for (let i = 0; i < 4; i++) {
+        corners.push({
+          x: bestPoly.data32S[i * 2]     / s,
+          y: bestPoly.data32S[i * 2 + 1] / s
+        });
+      }
+      bestPoly.delete();
     }
-    return `${pad(d.getDate())}.${pad(d.getMonth()+1)}.${d.getFullYear()}`;
+
+    // Cleanup
+    [src, gray, blurred, edges, kernel].forEach(m => m.delete());
+    contours.delete(); hierarchy.delete();
+
+    setTimeout(() => {
+      applyWarpAndEnhance(img, corners);
+    }, 50);
+
+  } catch(err) {
+    console.error('OpenCV error:', err);
+    processSimple(img);
+  }
+}
+
+// ── Fallback: no detection ──
+function processSimple(img) {
+  document.getElementById('detect-info').textContent =
+    '⚠️ Automatische Erkennung nicht verfügbar – Originalbild wird verwendet.';
+  document.getElementById('detect-info').classList.remove('success');
+  document.getElementById('detect-info').classList.add('warn');
+  applyWarpAndEnhance(img, null);
+}
+
+// ── Perspective warp + enhance ──
+function applyWarpAndEnhance(img, corners) {
+  // Order corners: top-left, top-right, bottom-right, bottom-left
+  let ordered;
+  if (corners && corners.length === 4) {
+    ordered = orderCorners(corners);
+  } else {
+    ordered = null;
   }
 
-  function setStatus(msg, type = '') {
-    status.textContent = msg;
-    status.className = type;
+  // Output canvas: A4 proportions at ~1240×1754
+  const OUT_W = 1240;
+  const OUT_H = 1754;
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = OUT_W;
+  outCanvas.height = OUT_H;
+  const outCtx = outCanvas.getContext('2d');
+
+  if (ordered) {
+    // Perspective transform via canvas (manual bilinear)
+    // We'll use cv for the actual warp
+    try {
+      const work = document.getElementById('work-canvas');
+      work.width = img.width; work.height = img.height;
+      const wCtx = work.getContext('2d');
+      wCtx.drawImage(img, 0, 0);
+
+      let src = cv.imread(work);
+      let dst = new cv.Mat();
+
+      const srcPts = cv.matFromArray(4, 1, cv.CV_32FC2, [
+        ordered[0].x, ordered[0].y,
+        ordered[1].x, ordered[1].y,
+        ordered[2].x, ordered[2].y,
+        ordered[3].x, ordered[3].y,
+      ]);
+      const dstPts = cv.matFromArray(4, 1, cv.CV_32FC2, [
+        0, 0,
+        OUT_W, 0,
+        OUT_W, OUT_H,
+        0, OUT_H,
+      ]);
+
+      let M = cv.getPerspectiveTransform(srcPts, dstPts);
+      let dsize = new cv.Size(OUT_W, OUT_H);
+      cv.warpPerspective(src, dst, M, dsize, cv.INTER_LINEAR, cv.BORDER_CONSTANT,
+                         new cv.Scalar(255, 255, 255, 255));
+
+      cv.imshow(outCanvas, dst);
+      [src, dst, srcPts, dstPts, M].forEach(m => m.delete());
+    } catch(e) {
+      console.error('Warp error:', e);
+      outCtx.drawImage(img, 0, 0, OUT_W, OUT_H);
+    }
+  } else {
+    // Fit image centered on white A4
+    outCtx.fillStyle = '#ffffff';
+    outCtx.fillRect(0, 0, OUT_W, OUT_H);
+    const ratio = Math.min(OUT_W / img.width, OUT_H / img.height);
+    const w = img.width * ratio, h = img.height * ratio;
+    outCtx.drawImage(img, (OUT_W - w) / 2, (OUT_H - h) / 2, w, h);
   }
+
+  // Enhance: auto-levels + subtle contrast
+  enhanceCanvas(outCanvas);
+
+  // Store result
+  warpedImageData = outCanvas.toDataURL('image/jpeg', 0.93);
+
+  // Show preview
+  const prevCanvas = document.getElementById('preview-canvas');
+  prevCanvas.width  = outCanvas.width;
+  prevCanvas.height = outCanvas.height;
+  prevCanvas.getContext('2d').drawImage(outCanvas, 0, 0);
+
+  if (corners) {
+    document.getElementById('detect-info').textContent =
+      '✅ Dokument erkannt, Perspektive korrigiert und ausgerichtet.';
+  }
+
+  showScreen('preview');
+}
+
+function orderCorners(pts) {
+  // Sort by y to find top/bottom pairs
+  const sorted = [...pts].sort((a, b) => a.y - b.y);
+  const top    = sorted.slice(0, 2).sort((a, b) => a.x - b.x);
+  const bottom = sorted.slice(2, 4).sort((a, b) => a.x - b.x);
+  return [top[0], top[1], bottom[1], bottom[0]]; // TL TR BR BL
+}
+
+function enhanceCanvas(canvas) {
+  const ctx = canvas.getContext('2d');
+  const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const data = imageData.data;
+
+  // Find min/max for auto-levels (sample every 4th pixel for speed)
+  let minVal = 255, maxVal = 0;
+  for (let i = 0; i < data.length; i += 16) {
+    const lum = (data[i] * 0.299 + data[i+1] * 0.587 + data[i+2] * 0.114);
+    if (lum < minVal) minVal = lum;
+    if (lum > maxVal) maxVal = lum;
+  }
+
+  const range = maxVal - minVal || 1;
+  const contrast = 1.15;
+  const mid = 128;
+
+  for (let i = 0; i < data.length; i += 4) {
+    for (let c = 0; c < 3; c++) {
+      let v = ((data[i+c] - minVal) / range) * 255;
+      v = contrast * (v - mid) + mid + 8; // slight brightness boost
+      data[i+c] = Math.max(0, Math.min(255, Math.round(v)));
+    }
+  }
+  ctx.putImageData(imageData, 0, 0);
+}
+
+// ═══════════════════════════════════════════════
+// Preview actions
+// ═══════════════════════════════════════════════
+document.getElementById('btn-accept').addEventListener('click', generatePDF);
+document.getElementById('btn-retake').addEventListener('click', () => {
+  warpedImageData = null;
+  // reset file inputs
+  document.getElementById('file-cam').value = '';
+  document.getElementById('file-gallery').value = '';
+  document.getElementById('detect-info').className = 'info-box success';
+  showScreen('capture');
+});
+
+// ═══════════════════════════════════════════════
+// PDF Generation
+// ═══════════════════════════════════════════════
+async function generatePDF() {
+  showScreen('pdf');
+  setStatus('PDF wird erstellt …');
+
+  // Draw on pdf-canvas for display
+  const pdfCanvas = document.getElementById('pdf-canvas');
+  const img = new Image();
+  img.onload = async () => {
+    pdfCanvas.width  = img.width;
+    pdfCanvas.height = img.height;
+    pdfCanvas.getContext('2d').drawImage(img, 0, 0);
+
+    try {
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      docTimestamp = new Date().toISOString();
+
+      // Metadata
+      pdf.setProperties({
+        title: 'Gescanntes Dokument',
+        creator: 'DokuScan Web-App',
+        creationDate: new Date(),
+      });
+
+      // Add timestamp text (tiny, top margin)
+      pdf.setFontSize(6);
+      pdf.setTextColor(180);
+      pdf.text(`Erstellt: ${formatDate()} | DokuScan`, 10, 4);
+
+      // Image (A4: 210×297mm, with 5mm margin)
+      pdf.addImage(warpedImageData, 'JPEG', 5, 7, 200, 283);
+
+      pdfBlob = pdf.output('blob');
+
+      // SHA-256
+      const buf = await pdfBlob.arrayBuffer();
+      const hashBuf = await crypto.subtle.digest('SHA-256', buf);
+      docHash = Array.from(new Uint8Array(hashBuf))
+        .map(b => b.toString(16).padStart(2, '0')).join('');
+
+      document.getElementById('hash-display').textContent = docHash;
+      setStatus('PDF erstellt und gesperrt.');
+    } catch(err) {
+      console.error(err);
+      setStatus('Fehler beim PDF-Erstellen: ' + err.message);
+    }
+  };
+  img.src = warpedImageData;
+}
+
+document.getElementById('btn-proceed-send').addEventListener('click', () => {
+  document.getElementById('pdf-meta').textContent =
+    `PDF · ${formatDate()} · SHA-256: ${docHash.slice(0,16)}…`;
+  document.getElementById('subject-input').value =
+    `Baudoku – Gescanntes Dokument ${formatDate()}`;
+  showScreen('send');
+});
+
+// ═══════════════════════════════════════════════
+// Send
+// ═══════════════════════════════════════════════
+const emailInput   = document.getElementById('email-input');
+const subjectInput = document.getElementById('subject-input');
+const btnSend      = document.getElementById('btn-send');
+
+emailInput.addEventListener('input', updateSendBtn);
+function updateSendBtn() {
+  btnSend.disabled = !emailInput.validity.valid || !emailInput.value.trim();
+}
+
+btnSend.addEventListener('click', async () => {
+  const email   = emailInput.value.trim();
+  const subject = subjectInput.value.trim() || 'Gescanntes Dokument';
+  if (!pdfBlob || !email) return;
+
+  const file = new File([pdfBlob], `baudoku_${formatDate(true)}.pdf`, { type: 'application/pdf' });
+
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: subject, text: `An: ${email}` });
+      showSendStatus('Teilen-Dialog geöffnet.', 'success');
+      return;
+    } catch(e) {
+      if (e.name === 'AbortError') return;
+    }
+  }
+
+  // Fallback: mailto (no attachment possible in browser)
+  const body = encodeURIComponent(
+    `Gescanntes Dokument vom ${formatDate()}\n\nSHA-256: ${docHash}`
+  );
+  window.location.href =
+    `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${body}`;
+  showSendStatus('E-Mail-App geöffnet. Bitte PDF manuell als Anhang hinzufügen (verwende "PDF herunterladen").', 'warn');
+});
+
+document.getElementById('btn-download').addEventListener('click', () => {
+  if (!pdfBlob) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(pdfBlob);
+  a.download = `baudoku_${formatDate(true)}.pdf`;
+  a.click();
+  showSendStatus('PDF heruntergeladen.', 'success');
+});
+
+document.getElementById('btn-new').addEventListener('click', () => {
+  pdfBlob = null; warpedImageData = null; originalFile = null;
+  docHash = ''; docTimestamp = '';
+  document.getElementById('file-cam').value = '';
+  document.getElementById('file-gallery').value = '';
+  document.getElementById('email-input').value = '';
+  document.getElementById('detect-info').className = 'info-box success';
+  btnSend.disabled = true;
+  showScreen('capture');
+});
+
+function showSendStatus(msg, type = '') {
+  const el = document.getElementById('send-status');
+  el.textContent = msg;
+  el.className = 'info-box ' + type;
+  el.style.display = 'flex';
+}
+
+// ═══════════════════════════════════════════════
+// Helpers
+// ═══════════════════════════════════════════════
+function formatDate(forFile = false) {
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  if (forFile) {
+    return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
+  }
+  return `${p(d.getDate())}.${p(d.getMonth()+1)}.${d.getFullYear()}`;
+}
 </script>
 </body>
 </html>
