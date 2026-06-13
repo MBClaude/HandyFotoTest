@@ -8,8 +8,26 @@
 
   <!-- jsPDF -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-  <!-- OpenCV.js (async) -->
-  <script async src="https://docs.opencv.org/4.10.0/opencv.js" onload="onOpenCvReady()" onerror="onOpenCvError()"></script>
+
+  <!--
+    OpenCV.js lädt ein WASM-Modul intern asynchron.
+    onload feuert wenn das JS geparst wurde – cv ist dann aber noch NICHT bereit.
+    Lösung: Module.onRuntimeInitialized definieren BEVOR das Skript lädt.
+  -->
+  <script>
+    var cvReady = false;
+    var cvFailed = false;
+
+    // Emscripten-Hook – wird aufgerufen wenn WASM fertig initialisiert ist
+    var Module = {
+      onRuntimeInitialized: function () {
+        cvReady = true;
+        if (typeof onOpenCvReady === 'function') onOpenCvReady();
+      }
+    };
+  </script>
+  <script async src="https://docs.opencv.org/4.10.0/opencv.js"
+          onerror="onOpenCvError()"></script>
 
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -244,6 +262,33 @@
 
     /* hidden inputs */
     #file-cam, #file-gallery { display: none; }
+
+    /* ── Debug Panel ── */
+    #debug-panel {
+      display: none;
+      background: #1a1a2e;
+      color: #a5d6a7;
+      border-radius: 8px;
+      padding: 0.75rem 1rem;
+      font-family: monospace;
+      font-size: 0.75rem;
+      line-height: 1.8;
+    }
+    #debug-panel.visible { display: block; }
+    #debug-panel .d-label { color: #90a4ae; }
+    #debug-panel .d-ok    { color: #69f0ae; }
+    #debug-panel .d-err   { color: #ef9a9a; }
+    #debug-panel .d-warn  { color: #ffe082; }
+    #debug-toggle {
+      font-size: 0.72rem;
+      color: var(--gray);
+      background: none;
+      border: none;
+      cursor: pointer;
+      text-decoration: underline;
+      padding: 0;
+      align-self: flex-end;
+    }
   </style>
 </head>
 <body>
@@ -343,6 +388,17 @@
   </div>
 
   <p id="status-bar"></p>
+
+  <button id="debug-toggle">🔧 Debug-Modus anzeigen</button>
+  <div id="debug-panel">
+    <div><span class="d-label">OpenCV geladen:  </span><span id="d-cv-loaded">⏳ warte …</span></div>
+    <div><span class="d-label">OpenCV Version:  </span><span id="d-cv-version">–</span></div>
+    <div><span class="d-label">Script-URL:      </span><span id="d-cv-url">–</span></div>
+    <div><span class="d-label">Dok. erkannt:    </span><span id="d-detected">–</span></div>
+    <div><span class="d-label">Konturen gesamt: </span><span id="d-contours">–</span></div>
+    <div><span class="d-label">Quad-Konturen:   </span><span id="d-quads">–</span></div>
+    <div><span class="d-label">Letzter Fehler:  </span><span id="d-error">–</span></div>
+  </div>
 </div>
 
 <input type="file" id="file-cam"     accept="image/*" capture="environment" />
@@ -355,10 +411,8 @@
 
 <script>
 // ═══════════════════════════════════════════════
-// State
+// State  (cvReady / cvFailed declared in <head>)
 // ═══════════════════════════════════════════════
-let cvReady = false;
-let cvFailed = false;
 let originalFile = null;
 let warpedImageData = null; // ImageData of corrected doc
 let pdfBlob = null;
@@ -368,24 +422,75 @@ let docTimestamp = '';
 // ═══════════════════════════════════════════════
 // OpenCV lifecycle
 // ═══════════════════════════════════════════════
+
+// Welche URL lädt opencv.js? (für Debug-Panel)
+const CV_URL = 'https://docs.opencv.org/4.10.0/opencv.js';
+
+// Wird von Module.onRuntimeInitialized aufgerufen (Head-Script),
+// sobald WASM wirklich fertig ist – NICHT vom onload des <script>-Tags.
 function onOpenCvReady() {
-  cvReady = true;
-  document.getElementById('cv-loading').style.display = 'none';
-  setStatus('Bereit.');
-}
-function onOpenCvError() {
-  cvFailed = true;
-  document.getElementById('cv-loading').innerHTML =
-    '⚠️ OpenCV konnte nicht geladen werden. Einfacher Modus aktiv.';
-  document.getElementById('cv-loading').classList.add('warn');
-  document.getElementById('cv-loading').style.display = 'flex';
+  // cvReady wurde bereits in Module.onRuntimeInitialized gesetzt
+  const el = document.getElementById('cv-loading');
+  el.style.display = 'none';
+  setStatus('OpenCV bereit.');
+  updateDebug();
 }
 
-// Show loading indicator until OpenCV loaded or failed
+function onOpenCvError() {
+  cvFailed = true;
+  const el = document.getElementById('cv-loading');
+  el.innerHTML = '⚠️ OpenCV konnte nicht geladen werden – Einfacher Modus aktiv.';
+  el.className = 'info-box warn';
+  el.style.display = 'flex';
+  updateDebug();
+}
+
+// Ladeindikator zeigen solange OpenCV noch nicht bereit
 window.addEventListener('load', () => {
+  document.getElementById('d-cv-url').textContent = CV_URL;
   if (!cvReady && !cvFailed) {
     document.getElementById('cv-loading').style.display = 'flex';
   }
+  // Timeout-Fallback: nach 20s als Fehler markieren
+  setTimeout(() => {
+    if (!cvReady && !cvFailed) {
+      onOpenCvError();
+    }
+  }, 20000);
+});
+
+// ── Debug-Hilfsfunktionen ──
+function updateDebug(info = {}) {
+  const $ = id => document.getElementById(id);
+  if (cvReady) {
+    let version = '–';
+    try { version = cv.getBuildInformation().match(/Version:\s*(\S+)/)?.[1] ?? 'OK'; } catch(e) {}
+    $('d-cv-loaded').innerHTML  = '<span class="d-ok">JA</span>';
+    $('d-cv-version').textContent = version;
+  } else if (cvFailed) {
+    $('d-cv-loaded').innerHTML  = '<span class="d-err">NEIN (Ladefehler)</span>';
+    $('d-cv-version').textContent = '–';
+  } else {
+    $('d-cv-loaded').innerHTML  = '<span class="d-warn">⏳ lädt …</span>';
+  }
+  if (info.contours  !== undefined) $('d-contours').textContent  = info.contours;
+  if (info.quads     !== undefined) $('d-quads').textContent     = info.quads;
+  if (info.detected  !== undefined) $('d-detected').innerHTML    =
+    info.detected
+      ? '<span class="d-ok">JA</span>'
+      : '<span class="d-warn">NEIN (Fallback)</span>';
+  if (info.error     !== undefined) $('d-error').innerHTML =
+    `<span class="d-err">${info.error}</span>`;
+}
+
+// Debug-Toggle
+document.getElementById('debug-toggle').addEventListener('click', () => {
+  const panel = document.getElementById('debug-panel');
+  const btn   = document.getElementById('debug-toggle');
+  const show  = !panel.classList.contains('visible');
+  panel.classList.toggle('visible', show);
+  btn.textContent = show ? '🔧 Debug-Modus ausblenden' : '🔧 Debug-Modus anzeigen';
+  if (show) updateDebug();
 });
 
 // ═══════════════════════════════════════════════
@@ -491,8 +596,10 @@ function processWithOpenCV(img, displayCanvas, displayCtx) {
     let bestPoly = null;
     let bestArea = 0;
     const minArea = W * H * 0.08;
+    let totalContours = contours.size();
+    let quadCount = 0;
 
-    for (let i = 0; i < contours.size(); i++) {
+    for (let i = 0; i < totalContours; i++) {
       let cnt = contours.get(i);
       let area = cv.contourArea(cnt);
       if (area < minArea) { cnt.delete(); continue; }
@@ -501,10 +608,15 @@ function processWithOpenCV(img, displayCanvas, displayCtx) {
       let approx = new cv.Mat();
       cv.approxPolyDP(cnt, approx, 0.02 * peri, true);
 
-      if (approx.rows === 4 && cv.isContourConvex(approx) && area > bestArea) {
-        if (bestPoly) bestPoly.delete();
-        bestArea = area;
-        bestPoly = approx;
+      if (approx.rows === 4 && cv.isContourConvex(approx)) {
+        quadCount++;
+        if (area > bestArea) {
+          if (bestPoly) bestPoly.delete();
+          bestArea = area;
+          bestPoly = approx;
+        } else {
+          approx.delete();
+        }
       } else {
         approx.delete();
       }
@@ -515,7 +627,6 @@ function processWithOpenCV(img, displayCanvas, displayCtx) {
 
     let corners = null;
     if (bestPoly) {
-      // Extract 4 corners, scale back to original image space
       corners = [];
       for (let i = 0; i < 4; i++) {
         corners.push({
@@ -525,6 +636,8 @@ function processWithOpenCV(img, displayCanvas, displayCtx) {
       }
       bestPoly.delete();
     }
+
+    updateDebug({ contours: totalContours, quads: quadCount, detected: !!corners });
 
     // Cleanup
     [src, gray, blurred, edges, kernel].forEach(m => m.delete());
@@ -536,6 +649,7 @@ function processWithOpenCV(img, displayCanvas, displayCtx) {
 
   } catch(err) {
     console.error('OpenCV error:', err);
+    updateDebug({ error: err.message || String(err), detected: false });
     processSimple(img);
   }
 }
