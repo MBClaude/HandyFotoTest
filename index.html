@@ -9,25 +9,28 @@
   <!-- jsPDF -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 
-  <!--
-    OpenCV.js lädt ein WASM-Modul intern asynchron.
-    onload feuert wenn das JS geparst wurde – cv ist dann aber noch NICHT bereit.
-    Lösung: Module.onRuntimeInitialized definieren BEVOR das Skript lädt.
-  -->
   <script>
-    var cvReady = false;
-    var cvFailed = false;
+    // Zustandsvariablen – müssen VOR opencv.js existieren
+    var cvScriptLoaded  = false;  // <script>-Tag geladen (JS geparst)
+    var cvWindowExists  = false;  // window.cv Objekt vorhanden
+    var cvRuntimeReady  = false;  // WASM-Runtime vollständig initialisiert
+    var cvFailed        = false;  // Ladefehler
 
-    // Emscripten-Hook – wird aufgerufen wenn WASM fertig initialisiert ist
+    // Emscripten ruft Module.onRuntimeInitialized auf,
+    // wenn das WASM-Modul fertig ist – das ist der einzig verlässliche Zeitpunkt.
     var Module = {
       onRuntimeInitialized: function () {
-        cvReady = true;
-        if (typeof onOpenCvReady === 'function') onOpenCvReady();
+        cvWindowExists = (typeof cv !== 'undefined');
+        cvRuntimeReady = true;
+        if (typeof onCvRuntimeReady === 'function') onCvRuntimeReady();
       }
     };
   </script>
-  <script async src="https://docs.opencv.org/4.10.0/opencv.js"
-          onerror="onOpenCvError()"></script>
+
+  <!-- opencv.js lokal aus /libs/ – kein CDN, kein Netzwerkproblem -->
+  <script async src="./libs/opencv.js"
+          onload="onOpenCvScriptLoaded()"
+          onerror="onOpenCvScriptError()"></script>
 
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -296,7 +299,7 @@
 <header>
   <h1>📄 DokuScan</h1>
   <p>Dokument fotografieren · Automatisch erkennen · Als PDF senden</p>
-  <p style="font-size:0.7rem;color:#b0bec5;margin-top:2px;">v1.3.0</p>
+  <p style="font-size:0.7rem;color:#b0bec5;margin-top:2px;">v1.4.0</p>
 </header>
 
 <!-- Stepper -->
@@ -325,11 +328,14 @@
 
     <div id="cv-loading" class="info-box" style="display:none">
       <div class="spinner" style="width:18px;height:18px;margin:0;flex-shrink:0;border-width:3px"></div>
-      OpenCV wird geladen …
+      <span>Scan-Erkennung wird geladen …</span>
+    </div>
+    <div id="cv-ready-badge" class="info-box success" style="display:none">
+      ✅ Scan-Erkennung bereit – Dokument wird automatisch erkannt.
     </div>
 
-    <button class="btn btn-primary" id="btn-camera">📷 Kamera öffnen</button>
-    <button class="btn btn-secondary" id="btn-gallery">🖼️ Aus Galerie wählen</button>
+    <button class="btn btn-primary"   id="btn-camera"  disabled>📷 Kamera öffnen</button>
+    <button class="btn btn-secondary" id="btn-gallery" disabled>🖼️ Aus Galerie wählen</button>
   </div>
 
   <!-- ══ SCREEN 2: Processing ══ -->
@@ -392,13 +398,15 @@
 
   <button id="debug-toggle">🔧 Debug-Modus anzeigen</button>
   <div id="debug-panel">
-    <div><span class="d-label">OpenCV geladen:  </span><span id="d-cv-loaded">⏳ warte …</span></div>
-    <div><span class="d-label">OpenCV Version:  </span><span id="d-cv-version">–</span></div>
-    <div><span class="d-label">Script-URL:      </span><span id="d-cv-url">–</span></div>
-    <div><span class="d-label">Dok. erkannt:    </span><span id="d-detected">–</span></div>
-    <div><span class="d-label">Konturen gesamt: </span><span id="d-contours">–</span></div>
-    <div><span class="d-label">Quad-Konturen:   </span><span id="d-quads">–</span></div>
-    <div><span class="d-label">Letzter Fehler:  </span><span id="d-error">–</span></div>
+    <div><span class="d-label">Script-URL:            </span><span id="d-cv-url">–</span></div>
+    <div><span class="d-label">Script geladen:        </span><span id="d-script-loaded">⏳ …</span></div>
+    <div><span class="d-label">window.cv vorhanden:   </span><span id="d-cv-exists">–</span></div>
+    <div><span class="d-label">Runtime initialisiert: </span><span id="d-runtime-ready">⏳ …</span></div>
+    <div><span class="d-label">OpenCV Version:        </span><span id="d-cv-version">–</span></div>
+    <div><span class="d-label">Dok. erkannt:          </span><span id="d-detected">–</span></div>
+    <div><span class="d-label">Konturen gesamt:       </span><span id="d-contours">–</span></div>
+    <div><span class="d-label">Quad-Konturen:         </span><span id="d-quads">–</span></div>
+    <div><span class="d-label">Letzter Fehler:        </span><span id="d-error">–</span></div>
   </div>
 </div>
 
@@ -421,76 +429,107 @@ let docHash = '';
 let docTimestamp = '';
 
 // ═══════════════════════════════════════════════
-// OpenCV lifecycle
+// OpenCV lifecycle  (3-stufig)
 // ═══════════════════════════════════════════════
+const CV_URL = './libs/opencv.js';
 
-// Welche URL lädt opencv.js? (für Debug-Panel)
-const CV_URL = 'https://docs.opencv.org/4.10.0/opencv.js';
+// Stufe 1: <script>-Tag wurde geparst und ausgeführt
+function onOpenCvScriptLoaded() {
+  cvScriptLoaded = true;
+  cvWindowExists = (typeof cv !== 'undefined');
+  updateDebug();
+  // Falls Module.onRuntimeInitialized bereits gefeuert hat (unwahrscheinlich, aber sicher)
+  if (cvRuntimeReady) onCvRuntimeReady();
+}
 
-// Wird von Module.onRuntimeInitialized aufgerufen (Head-Script),
-// sobald WASM wirklich fertig ist – NICHT vom onload des <script>-Tags.
-function onOpenCvReady() {
-  // cvReady wurde bereits in Module.onRuntimeInitialized gesetzt
-  const el = document.getElementById('cv-loading');
-  el.style.display = 'none';
-  setStatus('OpenCV bereit.');
+// Stufe 1 Fehler: Datei konnte nicht geladen werden
+function onOpenCvScriptError() {
+  cvFailed = true;
+  showCvError('Datei ./libs/opencv.js konnte nicht geladen werden.');
   updateDebug();
 }
 
-function onOpenCvError() {
-  cvFailed = true;
+// Stufe 2+3: Module.onRuntimeInitialized hat gefeuert (aus <head>-Script)
+function onCvRuntimeReady() {
+  cvWindowExists = (typeof cv !== 'undefined');
+  // cv muss existieren
+  if (!cvWindowExists) {
+    cvFailed = true;
+    showCvError('window.cv ist nach Runtime-Init nicht vorhanden.');
+    updateDebug();
+    return;
+  }
+  // Jetzt ist OpenCV wirklich bereit
+  document.getElementById('cv-loading').style.display = 'none';
+  document.getElementById('cv-ready-badge').style.display = 'flex';
+  // Kamera-Buttons freischalten
+  document.getElementById('btn-camera').disabled  = false;
+  document.getElementById('btn-gallery').disabled = false;
+  setStatus('');
+  updateDebug();
+}
+
+function showCvError(msg) {
   const el = document.getElementById('cv-loading');
-  el.innerHTML = '⚠️ OpenCV konnte nicht geladen werden – Einfacher Modus aktiv.';
+  el.innerHTML = `⚠️ Scan-Erkennung deaktiviert: ${msg}<br>Einfacher Modus aktiv (kein automatischer Zuschnitt).`;
   el.className = 'info-box warn';
   el.style.display = 'flex';
-  updateDebug();
+  // Buttons trotzdem freischalten (Fallback-Modus)
+  document.getElementById('btn-camera').disabled  = false;
+  document.getElementById('btn-gallery').disabled = false;
 }
 
-// Ladeindikator zeigen solange OpenCV noch nicht bereit
+// Seite geladen: Ladeindikator zeigen, Buttons sperren, Timeout starten
 window.addEventListener('load', () => {
   document.getElementById('d-cv-url').textContent = CV_URL;
-  if (!cvReady && !cvFailed) {
-    document.getElementById('cv-loading').style.display = 'flex';
-  }
-  // Timeout-Fallback: nach 20s als Fehler markieren
+  // Buttons erst sperren bis OpenCV bereit (oder Fehler)
+  document.getElementById('btn-camera').disabled  = true;
+  document.getElementById('btn-gallery').disabled = true;
+  document.getElementById('cv-loading').style.display = 'flex';
+
+  // Timeout: nach 30s aufgeben
   setTimeout(() => {
-    if (!cvReady && !cvFailed) {
-      onOpenCvError();
+    if (!cvRuntimeReady && !cvFailed) {
+      cvFailed = true;
+      showCvError('Timeout nach 30 Sekunden.');
+      updateDebug();
     }
-  }, 20000);
+  }, 30000);
 });
 
-// ── Debug-Hilfsfunktionen ──
+// ── Debug-Panel ──
 function updateDebug(info = {}) {
   const $ = id => document.getElementById(id);
-  if (cvReady) {
+  const ok   = t => `<span class="d-ok">${t}</span>`;
+  const err  = t => `<span class="d-err">${t}</span>`;
+  const warn = t => `<span class="d-warn">${t}</span>`;
+
+  $('d-cv-url').textContent     = CV_URL;
+  $('d-script-loaded').innerHTML = cvScriptLoaded ? ok('JA') : cvFailed ? err('NEIN') : warn('⏳ …');
+  $('d-cv-exists').innerHTML    = cvWindowExists  ? ok('JA') : warn('NEIN');
+  $('d-runtime-ready').innerHTML = cvRuntimeReady ? ok('JA') : cvFailed ? err('NEIN') : warn('⏳ …');
+
+  if (cvRuntimeReady && typeof cv !== 'undefined') {
     let version = '–';
-    try { version = cv.getBuildInformation().match(/Version:\s*(\S+)/)?.[1] ?? 'OK'; } catch(e) {}
-    $('d-cv-loaded').innerHTML  = '<span class="d-ok">JA</span>';
+    try { version = cv.getBuildInformation().match(/Version:\s*(\S+)/)?.[1] ?? 'geladen'; } catch(e) {}
     $('d-cv-version').textContent = version;
-  } else if (cvFailed) {
-    $('d-cv-loaded').innerHTML  = '<span class="d-err">NEIN (Ladefehler)</span>';
-    $('d-cv-version').textContent = '–';
   } else {
-    $('d-cv-loaded').innerHTML  = '<span class="d-warn">⏳ lädt …</span>';
+    $('d-cv-version').textContent = '–';
   }
-  if (info.contours  !== undefined) $('d-contours').textContent  = info.contours;
-  if (info.quads     !== undefined) $('d-quads').textContent     = info.quads;
-  if (info.detected  !== undefined) $('d-detected').innerHTML    =
-    info.detected
-      ? '<span class="d-ok">JA</span>'
-      : '<span class="d-warn">NEIN (Fallback)</span>';
-  if (info.error     !== undefined) $('d-error').innerHTML =
-    `<span class="d-err">${info.error}</span>`;
+
+  if (info.contours !== undefined) $('d-contours').textContent = info.contours;
+  if (info.quads    !== undefined) $('d-quads').textContent    = info.quads;
+  if (info.detected !== undefined) $('d-detected').innerHTML   =
+    info.detected ? ok('JA') : warn('NEIN (Fallback)');
+  if (info.error    !== undefined) $('d-error').innerHTML = err(info.error);
 }
 
-// Debug-Toggle
 document.getElementById('debug-toggle').addEventListener('click', () => {
   const panel = document.getElementById('debug-panel');
   const btn   = document.getElementById('debug-toggle');
   const show  = !panel.classList.contains('visible');
   panel.classList.toggle('visible', show);
-  btn.textContent = show ? '🔧 Debug-Modus ausblenden' : '🔧 Debug-Modus anzeigen';
+  btn.textContent = show ? '🔧 Debug ausblenden' : '🔧 Debug-Modus';
   if (show) updateDebug();
 });
 
