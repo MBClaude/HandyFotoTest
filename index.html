@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#1a73e8" />
+  <title>HandyFoto – Baudoku</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f0f4f8;
+      color: #1a1a2e;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 1.5rem 1rem 2rem;
+    }
+
+    header {
+      width: 100%;
+      max-width: 480px;
+      margin-bottom: 1.5rem;
+      text-align: center;
+    }
+
+    header h1 {
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: #1a73e8;
+      letter-spacing: -0.3px;
+    }
+
+    header p {
+      font-size: 0.85rem;
+      color: #666;
+      margin-top: 0.25rem;
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+      padding: 1.5rem;
+      width: 100%;
+      max-width: 480px;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    /* ── Foto-Bereich ── */
+    #photo-area {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 210 / 297; /* DIN A4 */
+      background: #e8edf2;
+      border-radius: 10px;
+      border: 2px dashed #b0bec5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      cursor: pointer;
+      transition: border-color 0.2s;
+    }
+
+    #photo-area:hover { border-color: #1a73e8; }
+
+    #photo-area svg {
+      width: 48px;
+      height: 48px;
+      opacity: 0.4;
+    }
+
+    #photo-area p {
+      margin-top: 0.6rem;
+      font-size: 0.9rem;
+      color: #78909c;
+    }
+
+    #preview {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: none;
+    }
+
+    #lock-badge {
+      display: none;
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      background: rgba(0,0,0,0.55);
+      color: #fff;
+      font-size: 0.7rem;
+      padding: 3px 8px;
+      border-radius: 20px;
+      gap: 4px;
+      align-items: center;
+    }
+
+    #lock-badge.visible { display: flex; }
+
+    /* ── Buttons ── */
+    .btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      width: 100%;
+      padding: 0.85rem 1rem;
+      border: none;
+      border-radius: 10px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+    .btn-primary   { background: #1a73e8; color: #fff; }
+    .btn-secondary { background: #e8f0fe; color: #1a73e8; }
+    .btn-danger    { background: #fce8e6; color: #c5221f; }
+    .btn-success   { background: #137333; color: #fff; }
+
+    /* ── E-Mail ── */
+    label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #444;
+      display: block;
+      margin-bottom: 0.35rem;
+    }
+
+    input[type="email"] {
+      width: 100%;
+      padding: 0.75rem 1rem;
+      border: 1.5px solid #dde3ea;
+      border-radius: 10px;
+      font-size: 1rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    input[type="email"]:focus { border-color: #1a73e8; }
+
+    /* ── Status ── */
+    #status {
+      font-size: 0.85rem;
+      text-align: center;
+      min-height: 1.2em;
+      color: #555;
+    }
+
+    #status.error { color: #c5221f; }
+    #status.success { color: #137333; }
+
+    /* hidden file input */
+    #file-input { display: none; }
+
+    footer {
+      margin-top: 1.5rem;
+      font-size: 0.75rem;
+      color: #aaa;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>📄 HandyFoto Baudoku</h1>
+  <p>Dokument fotografieren &amp; ans Büro senden</p>
+</header>
+
+<div class="card">
+
+  <!-- Foto-Bereich -->
+  <div id="photo-area" role="button" aria-label="Foto aufnehmen" tabindex="0">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+         stroke="#78909c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+      <circle cx="12" cy="13" r="4"/>
+    </svg>
+    <p>Foto aufnehmen</p>
+    <img id="preview" alt="Dokumentvorschau" />
+    <span id="lock-badge">🔒 gesperrt</span>
+  </div>
+
+  <input type="file" id="file-input" accept="image/*" capture="environment" />
+
+  <!-- Aktions-Buttons -->
+  <button id="btn-capture" class="btn btn-primary">
+    📷 Foto aufnehmen
+  </button>
+
+  <button id="btn-retake" class="btn btn-danger" style="display:none">
+    🔄 Neues Foto aufnehmen
+  </button>
+
+  <!-- E-Mail -->
+  <div id="email-section" style="display:none">
+    <label for="email-input">E-Mail-Adresse Büro</label>
+    <input type="email" id="email-input" placeholder="buero@beispiel.de"
+           autocomplete="email" inputmode="email" />
+  </div>
+
+  <!-- Senden -->
+  <button id="btn-send" class="btn btn-success" style="display:none" disabled>
+    📤 Senden
+  </button>
+
+  <!-- Fallback: Herunterladen -->
+  <button id="btn-download" class="btn btn-secondary" style="display:none">
+    ⬇️ Bild herunterladen
+  </button>
+
+  <p id="status"></p>
+
+</div>
+
+<footer>HTTPS erforderlich · Kein Backend · Daten verlassen das Gerät nur beim Senden</footer>
+
+<script>
+  const fileInput   = document.getElementById('file-input');
+  const photoArea   = document.getElementById('photo-area');
+  const preview     = document.getElementById('preview');
+  const lockBadge   = document.getElementById('lock-badge');
+  const btnCapture  = document.getElementById('btn-capture');
+  const btnRetake   = document.getElementById('btn-retake');
+  const btnSend     = document.getElementById('btn-send');
+  const btnDownload = document.getElementById('btn-download');
+  const emailSection= document.getElementById('email-section');
+  const emailInput  = document.getElementById('email-input');
+  const status      = document.getElementById('status');
+
+  let capturedFile = null;
+
+  // Kamera öffnen
+  function openCamera() {
+    fileInput.click();
+  }
+
+  btnCapture.addEventListener('click', openCamera);
+  photoArea.addEventListener('click', () => { if (!capturedFile) openCamera(); });
+  photoArea.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !capturedFile) openCamera(); });
+
+  // Bild aufgenommen
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files[0];
+    if (!file) return;
+
+    capturedFile = file;
+    const url = URL.createObjectURL(file);
+
+    preview.src = url;
+    preview.style.display = 'block';
+    lockBadge.classList.add('visible');
+    photoArea.style.cursor = 'default';
+
+    btnCapture.style.display = 'none';
+    btnRetake.style.display = '';
+    emailSection.style.display = '';
+    btnSend.style.display = '';
+    btnDownload.style.display = '';
+
+    updateSendBtn();
+    setStatus('');
+  });
+
+  // Neues Foto
+  btnRetake.addEventListener('click', () => {
+    capturedFile = null;
+    fileInput.value = '';
+    preview.src = '';
+    preview.style.display = 'none';
+    lockBadge.classList.remove('visible');
+    photoArea.style.cursor = 'pointer';
+
+    btnCapture.style.display = '';
+    btnRetake.style.display = 'none';
+    emailSection.style.display = 'none';
+    btnSend.style.display = 'none';
+    btnDownload.style.display = 'none';
+    btnSend.disabled = true;
+    setStatus('');
+  });
+
+  // E-Mail-Validierung → Senden-Button
+  emailInput.addEventListener('input', updateSendBtn);
+
+  function updateSendBtn() {
+    const valid = emailInput.validity.valid && emailInput.value.trim() !== '';
+    btnSend.disabled = !capturedFile || !valid;
+  }
+
+  // Senden via Web Share API
+  btnSend.addEventListener('click', async () => {
+    const email = emailInput.value.trim();
+    if (!capturedFile || !email) return;
+
+    const subject = encodeURIComponent('Baudoku – ' + formatDate());
+
+    // Web Share API (unterstützt Datei-Anhänge auf Android/iOS)
+    if (navigator.canShare && navigator.canShare({ files: [capturedFile] })) {
+      try {
+        await navigator.share({
+          files: [capturedFile],
+          title: 'Baudoku',
+          text: `Bitte weiterleiten an: ${email}\nDatum: ${formatDate()}`,
+        });
+        setStatus('Teilen-Dialog geöffnet.', 'success');
+        return;
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          setStatus('Teilen fehlgeschlagen – bitte Bild herunterladen.', 'error');
+        }
+        return;
+      }
+    }
+
+    // Fallback: mailto-Link (kein Dateianhang möglich)
+    setStatus('Web Share nicht verfügbar – bitte Bild herunterladen und manuell anhängen.', 'error');
+    const mailtoLink = `mailto:${encodeURIComponent(email)}?subject=${subject}&body=Baudoku%20vom%20${encodeURIComponent(formatDate())}`;
+    window.location.href = mailtoLink;
+  });
+
+  // Bild herunterladen
+  btnDownload.addEventListener('click', () => {
+    if (!capturedFile) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(capturedFile);
+    a.download = `baudoku_${formatDate(true)}.jpg`;
+    a.click();
+    setStatus('Bild gespeichert – bitte manuell per E-Mail versenden.', 'success');
+  });
+
+  function formatDate(forFilename = false) {
+    const d = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    if (forFilename) {
+      return `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}`;
+    }
+    return `${pad(d.getDate())}.${pad(d.getMonth()+1)}.${d.getFullYear()}`;
+  }
+
+  function setStatus(msg, type = '') {
+    status.textContent = msg;
+    status.className = type;
+  }
+</script>
+</body>
+</html>
